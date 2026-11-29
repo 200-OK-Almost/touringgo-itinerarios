@@ -562,6 +562,18 @@ public class ItinerarioService : IItinerarioService
         var (viaje, itinerarios) = await PrepararModificacionAsync(
             viajeId, numeroDia, usuarioIdSolicitante, cancellationToken);
 
+        await RefinarCoreAsync(viaje, itinerarios, tipo, cancellationToken);
+        await _itinerarioRepository.GuardarCambiosAsync(cancellationToken);
+
+        return itinerarios.Select(MapearRespuesta).ToList();
+    }
+
+    private async Task RefinarCoreAsync(
+        Viaje viaje,
+        IReadOnlyCollection<ItinerarioEntity> itinerarios,
+        TipoRefinamiento tipo,
+        CancellationToken cancellationToken)
+    {
         var diasPorNumero = ObtenerDias(viaje).ToDictionary(d => d.NumeroDia);
         var lugaresPorDia = new Dictionary<
             (BarrioCaba Barrio, string Categorias),
@@ -607,10 +619,6 @@ public class ItinerarioService : IItinerarioService
                 _itinerarioRepository.MarcarModificado(itinerario);
             }
         }
-
-        await _itinerarioRepository.GuardarCambiosAsync(cancellationToken);
-
-        return itinerarios.Select(MapearRespuesta).ToList();
     }
 
     public async Task<IReadOnlyCollection<ItinerarioResponseDto>> RefinarPorTextoAsync(
@@ -770,9 +778,29 @@ public class ItinerarioService : IItinerarioService
                 await ReemplazarParadaAsistenteAsync(viaje, itinerario, dto, cancellationToken);
                 break;
 
+            case "refinaritinerario":
+                if (dto.TipoRefinamiento is null)
+                {
+                    throw new ReglaDeNegocioException(
+                        "Para refinar el itinerario, TipoRefinamiento es obligatorio.");
+                }
+
+                if (dto.LugarId.HasValue || dto.ParadaId.HasValue)
+                {
+                    throw new ReglaDeNegocioException(
+                        "RefinarItinerario no admite LugarId ni ParadaId.");
+                }
+
+                await RefinarCoreAsync(
+                    viaje,
+                    itinerarios,
+                    dto.TipoRefinamiento.Value.ATipoRefinamiento(),
+                    cancellationToken);
+                break;
+
             default:
                 throw new ReglaDeNegocioException(
-                    "El tipo de acción debe ser AgregarParada o ReemplazarParada.");
+                    "El tipo de acción debe ser AgregarParada, ReemplazarParada o RefinarItinerario.");
         }
 
         _itinerarioRepository.MarcarModificado(itinerario);
