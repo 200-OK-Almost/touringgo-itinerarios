@@ -31,6 +31,9 @@ public class IntencionServiceTests
     [InlineData("san telmo", true)]
     [InlineData("Un lugar para niños", true)]
     [InlineData("Recomendame un museo", true)]
+    [InlineData("Hacelo más económico", true)]
+    [InlineData("Abaratá el recorrido", true)]
+    [InlineData("Que quede más cerca", true)]
     public void TieneSenalDeViaje_DetectaSoloConsultasDelViaje(
         string mensaje,
         bool esperado)
@@ -66,6 +69,26 @@ public class IntencionServiceTests
     public void DetectarAccion_Recomendar(string mensaje)
     {
         Assert.Equal(TipoAccionAsistente.Recomendar, _service.DetectarAccion(mensaje));
+    }
+
+    [Theory]
+    [InlineData("Hacelo más económico")]
+    [InlineData("Que quede más cerca")]
+    [InlineData("Abaratá el recorrido")]
+    [InlineData("Acercá las paradas")]
+    [InlineData("Bajemos el costo del día")]
+    public void DetectarAccion_Refinar(string mensaje)
+    {
+        Assert.Equal(TipoAccionAsistente.Refinar, _service.DetectarAccion(mensaje));
+    }
+
+    [Theory]
+    [InlineData("Recomendame algo cerca")]
+    [InlineData("Agregá un café más barato")]
+    [InlineData("Reemplazá el museo por algo más barato")]
+    public void DetectarAccion_NoEsRefinamiento(string mensaje)
+    {
+        Assert.NotEqual(TipoAccionAsistente.Refinar, _service.DetectarAccion(mensaje));
     }
 
     [Fact]
