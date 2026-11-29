@@ -92,6 +92,69 @@ public class IntencionLlmSanitizerTests
         Assert.Null(resultado!.ParadaObjetivo);
     }
 
+    [Theory]
+    [InlineData("MasEconomico", TipoRefinamientoAsistente.MasEconomico)]
+    [InlineData("MasCerca", TipoRefinamientoAsistente.MasCerca)]
+    [InlineData("maseconomico", TipoRefinamientoAsistente.MasEconomico)]
+    public void Sanitizar_RefinarConTipo_MapeaTipo(
+        string tipo,
+        TipoRefinamientoAsistente esperado)
+    {
+        var crudo = new IntencionLlmCruda
+        {
+            Accion = "Refinar",
+            TipoRefinamiento = tipo
+        };
+
+        var resultado = IntencionLlmSanitizer.Sanitizar(crudo, CrearContexto());
+
+        Assert.NotNull(resultado);
+        Assert.Equal(TipoAccionAsistente.Refinar, resultado!.Accion);
+        Assert.Equal(esperado, resultado.TipoRefinamiento);
+    }
+
+    [Fact]
+    public void Sanitizar_RefinarSinTipo_DevuelveNull()
+    {
+        var crudo = new IntencionLlmCruda
+        {
+            Accion = "Refinar"
+        };
+
+        var resultado = IntencionLlmSanitizer.Sanitizar(crudo, CrearContexto());
+
+        Assert.Null(resultado);
+    }
+
+    [Fact]
+    public void Sanitizar_RefinarTipoInvalido_DevuelveNull()
+    {
+        var crudo = new IntencionLlmCruda
+        {
+            Accion = "Refinar",
+            TipoRefinamiento = "MasRapido"
+        };
+
+        var resultado = IntencionLlmSanitizer.Sanitizar(crudo, CrearContexto());
+
+        Assert.Null(resultado);
+    }
+
+    [Fact]
+    public void Sanitizar_NoRefinarIgnoraTipo()
+    {
+        var crudo = new IntencionLlmCruda
+        {
+            Accion = "Recomendar",
+            TipoRefinamiento = "MasEconomico"
+        };
+
+        var resultado = IntencionLlmSanitizer.Sanitizar(crudo, CrearContexto());
+
+        Assert.NotNull(resultado);
+        Assert.Null(resultado!.TipoRefinamiento);
+    }
+
     [Fact]
     public void Sanitizar_QueryLarga_SeRecorta()
     {

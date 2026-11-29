@@ -35,6 +35,10 @@ public class IntencionLlmServiceTests
         Assert.Contains(contexto.Paradas.Single().ParadaId.ToString(), cliente.Prompt);
         Assert.Contains("parques_aire_libre", cliente.Prompt);
         Assert.Contains("No inventes lugares", cliente.Prompt);
+        Assert.Contains("Refinar", cliente.Prompt);
+        Assert.Contains("tipoRefinamiento", cliente.Prompt);
+        Assert.Contains("MasEconomico", cliente.Prompt);
+        Assert.Contains("MasCerca", cliente.Prompt);
         Assert.Contains("Quiero algo en Palermo", cliente.Prompt);
         Assert.Contains("intent_llm", telemetria.Etapas);
         Assert.Contains("llm_ok", telemetria.Resultados);

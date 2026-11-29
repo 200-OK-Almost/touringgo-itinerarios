@@ -120,6 +120,10 @@ public class IntencionLlmService : IIntencionLlmService
             Usá el historial para interpretar mensajes cortos o fragmentos.
             No preguntes datos que ya estén en el historial o en el contexto.
 
+            Si el usuario pide abaratar o acercar todo el recorrido,
+            usá "accion": "Refinar" y elegí "tipoRefinamiento".
+            Para el resto de las acciones, "tipoRefinamiento" debe ser null.
+
             Contexto:
             - Día: {{numeroDia}}
             - Barrio: {{contexto.Barrio}}
@@ -144,7 +148,8 @@ public class IntencionLlmService : IIntencionLlmService
 
             Formato de salida:
             {
-              "accion": "Recomendar" | "Agregar" | "Reemplazar",
+              "accion": "Recomendar" | "Agregar" | "Reemplazar" | "Refinar",
+              "tipoRefinamiento": "MasEconomico" | "MasCerca" | null,
               "querySemantica": "texto corto para buscar lugares",
               "paradaObjetivoId": "uuid de una parada actual o null",
               "categorias": ["códigos válidos"],

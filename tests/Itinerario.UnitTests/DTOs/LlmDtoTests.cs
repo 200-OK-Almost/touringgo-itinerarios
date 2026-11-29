@@ -13,6 +13,7 @@ public class LlmDtoTests
         const string json = """
         {
           "accion": "Reemplazar",
+          "tipoRefinamiento": "MasCerca",
           "querySemantica": "aire libre",
           "paradaObjetivoId": "11111111-1111-1111-1111-111111111111",
           "categorias": ["parques_aire_libre", "cafe_especialidad"],
@@ -31,6 +32,7 @@ public class LlmDtoTests
 
         Assert.NotNull(crudo);
         Assert.Equal("Reemplazar", crudo.Accion);
+        Assert.Equal("MasCerca", crudo.TipoRefinamiento);
         Assert.Equal("aire libre", crudo.QuerySemantica);
         Assert.Equal("11111111-1111-1111-1111-111111111111", crudo.ParadaObjetivoId);
         Assert.Equal(new[] { "parques_aire_libre", "cafe_especialidad" }, crudo.Categorias!.ToArray());
@@ -53,6 +55,7 @@ public class LlmDtoTests
 
         Assert.NotNull(crudo);
         Assert.Equal("Recomendar", crudo.Accion);
+        Assert.Null(crudo.TipoRefinamiento);
         Assert.Null(crudo.QuerySemantica);
         Assert.Null(crudo.ParadaObjetivoId);
         Assert.Null(crudo.Categorias);

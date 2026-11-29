@@ -86,7 +86,7 @@ public class IntencionService : IIntencionService
         ["parques_aire_libre"] = new[] { "parque", "parques", "plaza", "plazas", "aire", "libre" },
         ["librerias_diseno"] = new[] { "libreria", "librerias", "libro", "libros" },
         ["bares_vermu"] = new[] { "bar", "bares", "vermu", "vermut" },
-        ["gastronomia_clasica"] = new[] { "restaurante", "restaurantes", "comida", "gastronomia" },
+        ["gastronomia_clasica"] = new[] { "restaurante", "restaurantes", "comida", "gastronomia", "comer" },
         ["cocteleria_autor"] = new[] { "cocteleria", "coctelerias", "coctel", "cocteles", "trago", "tragos" }
     };
 
