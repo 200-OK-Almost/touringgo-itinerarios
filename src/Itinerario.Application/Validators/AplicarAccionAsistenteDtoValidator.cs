@@ -19,7 +19,8 @@ public class AplicarAccionAsistenteDtoValidator : AbstractValidator<AplicarAccio
             .LessThanOrEqualTo((short)365);
 
         RuleFor(a => a.LugarId)
-            .NotEmpty();
+            .Must(lugarId => lugarId.HasValue && lugarId.Value != Guid.Empty)
+            .WithMessage("El lugar es obligatorio.");
 
         RuleFor(a => a.Version)
             .NotEmpty()

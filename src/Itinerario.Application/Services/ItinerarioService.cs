@@ -734,7 +734,7 @@ public class ItinerarioService : IItinerarioService
         AplicarAccionAsistenteDto dto,
         CancellationToken cancellationToken)
     {
-        var lugar = await ObtenerLugarAsync(dto.LugarId, cancellationToken);
+        var lugar = await ObtenerLugarAsync(dto.LugarId!.Value, cancellationToken);
         ValidarLugarNoDuplicado(viaje, itinerario, lugar.Id);
 
         var turno = ElegirTurnoParaAgregar(itinerario, viaje, lugar, dto.Turno);
@@ -789,7 +789,7 @@ public class ItinerarioService : IItinerarioService
                 "El lugar indicado ya está en esa parada.");
         }
 
-        var lugar = await ObtenerLugarAsync(dto.LugarId, cancellationToken);
+        var lugar = await ObtenerLugarAsync(dto.LugarId!.Value, cancellationToken);
         ValidarLugarNoDuplicado(viaje, itinerario, lugar.Id, parada.Id);
 
         var (_, anterior) = await ObtenerAnteriorAsync(

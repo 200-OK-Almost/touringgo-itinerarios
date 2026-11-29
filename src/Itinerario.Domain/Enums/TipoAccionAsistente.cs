@@ -4,5 +4,6 @@ public enum TipoAccionAsistente
 {
     Recomendar,
     Agregar,
-    Reemplazar
+    Reemplazar,
+    Refinar
 }

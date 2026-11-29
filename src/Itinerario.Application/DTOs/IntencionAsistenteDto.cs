@@ -9,6 +9,7 @@ public class IntencionAsistenteDto
     public BarrioCaba? Barrio { get; set; }
     public FiltrosIntencionDto Filtros { get; set; } = new();
     public ParadaObjetivoDto? ParadaObjetivo { get; set; }
+    public TipoRefinamientoAsistente? TipoRefinamiento { get; set; }
     public double? RadioMetros { get; set; }
     public AclaracionDto? Aclaracion { get; set; }
 }
