@@ -4,6 +4,7 @@ using Itinerario.Application.Configuration;
 using Itinerario.Application.Constants;
 using Itinerario.Application.DTOs;
 using Itinerario.Application.Interfaces;
+using Itinerario.Application.Llm;
 using Itinerario.Domain.Exceptions;
 using Microsoft.Extensions.Options;
 
@@ -11,16 +12,16 @@ namespace Itinerario.Application.Services;
 
 public class IntencionLlmService : IIntencionLlmService
 {
-    private readonly IOllamaClient _ollamaClient;
+    private readonly ILlmClient _llmClient;
     private readonly IAsistenteTelemetry _telemetry;
     private readonly AsistenteOptions _options;
 
     public IntencionLlmService(
-        IOllamaClient ollamaClient,
+        ILlmClient llmClient,
         IAsistenteTelemetry telemetry,
         IOptions<AsistenteOptions> options)
     {
-        _ollamaClient = ollamaClient;
+        _llmClient = llmClient;
         _telemetry = telemetry;
         _options = options.Value;
     }
@@ -45,9 +46,10 @@ public class IntencionLlmService : IIntencionLlmService
 
         try
         {
-            var resultado = await _ollamaClient.ChatJsonAsync<IntencionLlmCruda>(
+            var resultado = await _llmClient.ChatJsonAsync<IntencionLlmCruda>(
                 ConstruirPrompt(contexto),
-                timeoutCts.Token);
+                timeoutCts.Token,
+                LlmSchemas.Intencion);
 
             actividad?.SetTag("asistente.resultado", "llm_ok");
             _telemetry.RegistrarResultado("llm_ok", 0, contexto.ViajeId);

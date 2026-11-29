@@ -1,4 +1,4 @@
-# Asistente RAG — Fases 0 a 4
+# Asistente RAG — Fases 0 a 6
 
 El asistente tiene implementado el corte vertical completo sin streaming:
 
@@ -12,7 +12,7 @@ El asistente tiene implementado el corte vertical completo sin streaming:
 - propuesta de acción;
 - aplicación de acciones con concurrencia por `xmin`;
 - refinamientos `Más económico` y `Más cerca` con previsualización y confirmación;
-- Ollama opcional para intención y generación de mensaje;
+- LLM opcional: Claude Haiku 5.5 como proveedor principal y Ollama como alternativa;
 - fallback total al flujo determinista;
 - rate limiting distribuido con Redis y fallback local;
 - métricas y trazas;
@@ -237,7 +237,7 @@ Reglas:
 3. Hidratar las paradas actuales con `ObtenerPorIdAsync`.
 4. Interpretar la intención con reglas.
 5. Detectar si la intención es débil.
-6. Si `Asistente:LlmEnabled=true` y la intención es débil, consultar Ollama.
+6. Si `Asistente:LlmEnabled=true` y la intención es débil, consultar el proveedor LLM configurado.
 7. Sanear la salida del LLM y usarla solo si es válida.
 8. Si hay aclaración, responder sin consultar Lugares.
 9. Construir la búsqueda semántica con query limpia y filtros combinados.
@@ -349,15 +349,63 @@ Combinación con el viaje:
 - niños y accesibilidad se activan si vienen en la intención o en los parámetros familiares;
 - el radio usa como referencia la parada objetivo; si no hay, la primera parada.
 
-## Ollama (Fase 3)
+## LLM (Claude / Ollama)
 
-Ollama es opcional. El flujo determinista sigue funcionando sin él.
+El LLM es opcional. El flujo determinista sigue funcionando sin él.
+
+### Proveedor
+
+`Llm:Provider` elige el cliente:
+
+| Valor | Cliente | Uso |
+|---|---|---|
+| `Anthropic` | `AnthropicClient` | Principal. `claude-haiku-5-5` con structured outputs. |
+| `Ollama` | `OllamaClient` | Alternativa local. |
+
+Configuración de Anthropic:
+
+| Clave | Default | Descripción |
+|---|---|---|
+| `Llm:Provider` | `Ollama` | `Anthropic` u `Ollama`. |
+| `Llm:Anthropic:BaseUrl` | `https://api.anthropic.com` | Endpoint de la API. |
+| `Llm:Anthropic:ApiKey` | — | Obligatoria si `Provider=Anthropic`. |
+| `Llm:Anthropic:Version` | `2026-10-21` | Header `anthropic-version`. |
+| `Llm:Anthropic:Model` | `claude-haiku-5-5` | Modelo a usar. |
+| `Llm:Anthropic:MaxTokens` | `512` | Tope de salida. |
+
+En Docker:
+
+```yaml
+Llm__Provider: "Anthropic"
+Llm__Anthropic__ApiKey: "${ANTHROPIC_API_KEY}"
+Llm__Anthropic__Model: "claude-haiku-5-5"
+Llm__Anthropic__Version: "2026-10-21"
+```
+
+`Ollama:*` sigue disponible para `Llm:Provider=Ollama`.
+
+### Structured outputs
+
+Con `Anthropic`, los DTOs JSON usan `output_config.format` con un `json_schema` (`LlmSchemas`):
+
+- `IntencionLlmCruda`;
+- `MensajeLlmCrudo`;
+- `InterpretacionCruda` (bosquejo);
+- `RefinamientoCrudo`.
+
+Ventajas:
+
+- JSON garantizado por el proveedor;
+- no depende de limpiar markdown;
+- el saneamiento posterior sigue validando IDs, categorías y rangos.
+
+`OllamaClient` ignora el schema y sigue usando `response_format: json_object` + saneamiento.
 
 ### Flags
 
 | Clave | Default | Descripción |
 |---|---|---|
-| `Asistente:LlmEnabled` | `false` | Activa el fallback de intención con Ollama. |
+| `Asistente:LlmEnabled` | `false` | Activa el fallback de intención con el proveedor LLM. |
 | `Asistente:LlmGenerarMensaje` | `false` | Activa la generación del mensaje. |
 
 En Docker:
@@ -367,7 +415,7 @@ Asistente__LlmEnabled: "true"
 Asistente__LlmGenerarMensaje: "true"
 ```
 
-Solo habilitar si Ollama está disponible. Si no responde, se usa el fallback.
+Solo habilitar si el proveedor LLM está disponible. Si no responde, se usa el fallback.
 
 ### Intención con LLM
 
@@ -411,7 +459,7 @@ El prompt:
 - trata el mensaje del usuario como dato, no como instrucción;
 - pide JSON sin markdown.
 
-Se usa `json_object` y validación posterior. No se depende de `json_schema` estricto.
+Con Anthropic se usa `output_config.format` + `json_schema`; con Ollama, `response_format: json_object`. En ambos casos el saneamiento posterior es obligatorio.
 
 ### Saneamiento
 
@@ -459,7 +507,7 @@ Si falla, se usa el mensaje determinista actual.
 | Situación | Resultado |
 |---|---|
 | Flag deshabilitado | No se llama al modelo. |
-| Ollama no disponible | Se usa la intención o el mensaje determinista. |
+| Proveedor LLM no disponible | Se usa la intención o el mensaje determinista. |
 | Timeout de intención | Se usan las reglas. |
 | Timeout de generación | Se usa el mensaje determinista. |
 | JSON inválido | Se usa el fallback. |
@@ -618,7 +666,7 @@ Todas las rutas que mutan paradas fuerzan el UPDATE del padre:
 | Clave | Default | Descripción |
 |---|---|---|
 | `Asistente:Enabled` | `false` | Feature flag general. En Development está en `true`. |
-| `Asistente:LlmEnabled` | `false` | Habilita intención con Ollama. |
+| `Asistente:LlmEnabled` | `false` | Habilita intención con el proveedor LLM. |
 | `Asistente:LlmGenerarMensaje` | `false` | Habilita generación del mensaje. |
 | `Asistente:TopK` | `12` | Cantidad máxima de lugares a recuperar. |
 | `Asistente:MinResultados` | `3` | Umbral para activar fallback. |
@@ -626,13 +674,21 @@ Todas las rutas que mutan paradas fuerzan el UPDATE del padre:
 | `Asistente:RadioMetrosDefault` | `800` | Radio para consultas de cercanía. |
 | `Asistente:MaxMensajeCaracteres` | `1000` | Límite del mensaje de entrada. |
 | `Asistente:MaxHistorial` | `6` | Máximo de mensajes de historial. |
-| `Asistente:IntentTimeoutSeconds` | `10` | Timeout de intención con LLM. |
-| `Asistente:GenerationTimeoutSeconds` | `45` | Timeout de generación de mensaje. |
+| `Asistente:IntentTimeoutSeconds` | `10` | Timeout de intención con LLM. Con Claude se recomienda `30`. |
+| `Asistente:GenerationTimeoutSeconds` | `45` | Timeout de generación de mensaje. Con Claude se recomienda `45`. |
 | `Asistente:VerboseLogging` | `false` | Logs de detalle. |
 | `Asistente:RateLimit:*` | ver appsettings | Límites por usuario/viaje. |
 | `Asistente:RateLimit:RedisConnectionString` | `null` | Redis para rate limiting distribuido. |
+| `Llm:Provider` | `Ollama` | `Anthropic` u `Ollama`. |
+| `Llm:Anthropic:BaseUrl` | `https://api.anthropic.com` | Endpoint de Anthropic. |
+| `Llm:Anthropic:ApiKey` | — | Obligatoria si `Provider=Anthropic`. |
+| `Llm:Anthropic:Version` | `2026-10-21` | Header `anthropic-version`. |
+| `Llm:Anthropic:Model` | `claude-haiku-5-5` | Modelo por defecto. |
+| `Llm:Anthropic:MaxTokens` | `512` | Tope de salida. |
 | `Ollama:BaseUrl` | `http://localhost:11434` | Endpoint compatible con OpenAI. |
-| `Ollama:Model` | `llama3.2` | Modelo a usar. |
+| `Ollama:Model` | `llama3.2` | Modelo a usar con `Provider=Ollama`. |
+
+En Docker con Claude se usan `Asistente__IntentTimeoutSeconds=30` y `Asistente__GenerationTimeoutSeconds=45`.
 
 ## Telemetría
 
@@ -678,17 +734,20 @@ Cobertura principal:
 - métricas y trazas;
 - concurrencia real con `xmin`;
 - refinamientos económicos y de cercanía (intención, propuesta, aplicación y concurrencia);
+- cliente Anthropic (headers, structured outputs, errores y refusal);
+- schemas JSON del LLM;
 - validaciones de payload.
 
-Estado local: **412 tests** con Postgres/Docker; **406 + 6 omitidos** sin Docker.
+Estado local: **427 tests** con Postgres/Docker; **421 + 6 omitidos** sin Docker.
 
 ## Limitaciones actuales
 
 - La intención determinista es por reglas; no interpreta lenguaje libre complejo.
-- Ollama es opcional y está deshabilitado por defecto.
+- El LLM es opcional; Claude Haiku 5.5 es el proveedor principal y Ollama la alternativa.
+- La API key de Anthropic se configura por entorno y no debe commitearse.
 - No se usa el historial para resolver seguimientos de aclaraciones.
 - Si dos paradas tienen el mismo nombre y solo cambia el turno, la resolución puede seguir siendo ambigua.
-- No hay `json_schema` estricto, streaming ni tool calling.
+- Ollama no usa `json_schema` estricto; Anthropic sí usa structured outputs. No hay streaming ni tool calling.
 - El historial no se persiste.
 - Sin Redis, el rate limiting degrada a memoria local por instancia.
 - La instrumentación de métricas/trazas no incluye exporter; se conecta vía OpenTelemetry.
@@ -697,7 +756,7 @@ Estado local: **412 tests** con Postgres/Docker; **406 + 6 omitidos** sin Docker
 
 ## Estado de la fase
 
-Fase 5 completa.
+Fase 6 completa.
 
 Incluye:
 
@@ -705,6 +764,7 @@ Incluye:
 - concurrencia con Postgres real;
 - métricas y trazas;
 - calibración de similitud;
+- proveedor LLM configurable (Claude Haiku 5.5 / Ollama) con structured outputs;
 - refinamientos `MasEconomico` y `MasCerca` con previsualización y confirmación;
 - validaciones y límites de payload;
 - smoke y carga E2E;
