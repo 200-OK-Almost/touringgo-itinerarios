@@ -30,17 +30,40 @@ public static class DependencyInjection
                 ?? throw new InvalidOperationException("Lugares:BaseUrl is not configured."));
         }).AddStandardResilienceHandler();
 
-        services.AddHttpClient<ILlmClient, OllamaClient>(client =>
+        var llmProvider = configuration["Llm:Provider"] ?? "Ollama";
+
+        if (llmProvider.Equals("Anthropic", StringComparison.OrdinalIgnoreCase))
         {
-            client.BaseAddress = new Uri(configuration["Ollama:BaseUrl"]
-                ?? throw new InvalidOperationException("Ollama:BaseUrl is not configured."));
-        }).AddStandardResilienceHandler(options =>
+            var anthropicBaseUrl = configuration["Llm:Anthropic:BaseUrl"];
+
+            services.AddHttpClient<ILlmClient, AnthropicClient>(client =>
+            {
+                client.BaseAddress = new Uri(
+                    string.IsNullOrWhiteSpace(anthropicBaseUrl)
+                        ? "https://api.anthropic.com"
+                        : anthropicBaseUrl);
+            }).AddStandardResilienceHandler(options =>
+            {
+                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(45);
+                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(90);
+                options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(90);
+                options.Retry.MaxRetryAttempts = 1;
+            });
+        }
+        else
         {
-            options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(60);
-            options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(120);
-            options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(120);
-            options.Retry.MaxRetryAttempts = 1;
-        });
+            services.AddHttpClient<ILlmClient, OllamaClient>(client =>
+            {
+                client.BaseAddress = new Uri(configuration["Ollama:BaseUrl"]
+                    ?? throw new InvalidOperationException("Ollama:BaseUrl is not configured."));
+            }).AddStandardResilienceHandler(options =>
+            {
+                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(60);
+                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(120);
+                options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(120);
+                options.Retry.MaxRetryAttempts = 1;
+            });
+        }
 
         services.AddHttpClient<IUsuariosClient, UsuariosClient>(client =>
         {
