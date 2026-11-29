@@ -154,7 +154,6 @@ public class AnthropicClient : ILlmClient
         {
             ["model"] = _options.Model,
             ["max_tokens"] = _options.MaxTokens,
-            ["temperature"] = _options.Temperature,
             ["messages"] = new JsonArray(
                 new JsonObject
                 {

@@ -81,9 +81,6 @@ builder.Services
     .Validate(
         o => o.Anthropic.MaxTokens > 0,
         "Llm:Anthropic:MaxTokens debe ser mayor que cero.")
-    .Validate(
-        o => o.Anthropic.Temperature is >= 0 and <= 1,
-        "Llm:Anthropic:Temperature debe estar entre 0 y 1.")
     .ValidateOnStart();
 
 builder.Services.AddControllers(options =>

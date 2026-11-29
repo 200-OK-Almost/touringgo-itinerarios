@@ -142,8 +142,7 @@ public class AnthropicClientTests
                 ApiKey = apiKey,
                 Version = "2026-10-21",
                 Model = "claude-haiku-5-5",
-                MaxTokens = 512,
-                Temperature = 0
+                MaxTokens = 512
             }
         });
 

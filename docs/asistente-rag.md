@@ -372,7 +372,6 @@ Configuración de Anthropic:
 | `Llm:Anthropic:Version` | `2026-10-21` | Header `anthropic-version`. |
 | `Llm:Anthropic:Model` | `claude-haiku-5-5` | Modelo a usar. |
 | `Llm:Anthropic:MaxTokens` | `512` | Tope de salida. |
-| `Llm:Anthropic:Temperature` | `0` | Determinismo. |
 
 En Docker:
 
@@ -686,7 +685,6 @@ Todas las rutas que mutan paradas fuerzan el UPDATE del padre:
 | `Llm:Anthropic:Version` | `2026-10-21` | Header `anthropic-version`. |
 | `Llm:Anthropic:Model` | `claude-haiku-5-5` | Modelo por defecto. |
 | `Llm:Anthropic:MaxTokens` | `512` | Tope de salida. |
-| `Llm:Anthropic:Temperature` | `0` | Determinismo. |
 | `Ollama:BaseUrl` | `http://localhost:11434` | Endpoint compatible con OpenAI. |
 | `Ollama:Model` | `llama3.2` | Modelo a usar con `Provider=Ollama`. |
 

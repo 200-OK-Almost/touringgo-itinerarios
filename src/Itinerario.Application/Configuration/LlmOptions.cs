@@ -20,6 +20,4 @@ public class AnthropicOptions
     public string Model { get; set; } = "claude-haiku-5-5";
 
     public int MaxTokens { get; set; } = 512;
-
-    public double Temperature { get; set; }
 }
