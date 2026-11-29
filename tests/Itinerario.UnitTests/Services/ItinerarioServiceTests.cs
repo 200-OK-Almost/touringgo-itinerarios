@@ -198,6 +198,161 @@ public class ItinerarioServiceTests
     }
 
     [Fact]
+    public async Task AplicarAccionAsistenteAsync_RefinarAplicaCambios()
+    {
+        var viaje = CrearViajeConDias((BarrioCaba.Palermo, Inicio));
+        var actual = CrearLugarConCategoria("cafe_especialidad");
+        var barato = new LugarCandidatoDto
+        {
+            Id = Guid.NewGuid(),
+            Nombre = "Café barato",
+            Barrio = BarrioCaba.Palermo,
+            Latitud = -34.58m,
+            Longitud = -58.42m,
+            NivelPrecio = NivelPresupuesto.Economico,
+            DuracionSugeridaMinutos = 60,
+            Categorias = new[] { "cafe_especialidad" }
+        };
+        var lugares = new LugaresClientFalso();
+        lugares.EstablecerLugares(BarrioCaba.Palermo, actual, barato);
+        var itinerario = CrearItinerario(viaje, 1, actual.Id);
+        itinerario.Version = "v1";
+        var repo = new ItinerarioRepositoryFalso
+        {
+            Itinerarios = new[] { itinerario }
+        };
+        var service = CrearService(viaje, lugares, repo);
+
+        await service.AplicarAccionAsistenteAsync(
+            viaje.Id,
+            new AplicarAccionAsistenteDto
+            {
+                Tipo = "RefinarItinerario",
+                NumeroDia = 1,
+                Version = "v1",
+                TipoRefinamiento = TipoRefinamientoAsistente.MasEconomico
+            },
+            viaje.CreadoPorUsuarioId);
+
+        Assert.Equal(barato.Id, itinerario.Paradas.Single().LugarId);
+        Assert.Equal(OrigenParada.Refinamiento, itinerario.Paradas.Single().OrigenParada);
+        Assert.Contains(itinerario, repo.ItinerariosModificados);
+    }
+
+    [Fact]
+    public async Task AplicarAccionAsistenteAsync_RefinarVersionVieja_LanzaConflicto()
+    {
+        var viaje = CrearViajeConDias((BarrioCaba.Palermo, Inicio));
+        var lugares = new LugaresClientFalso();
+        var itinerario = CrearItinerario(viaje, 1);
+        itinerario.Version = "v2";
+        var repo = new ItinerarioRepositoryFalso
+        {
+            Itinerarios = new[] { itinerario }
+        };
+        var service = CrearService(viaje, lugares, repo);
+
+        await Assert.ThrowsAsync<ConflictoDeConcurrenciaException>(
+            () => service.AplicarAccionAsistenteAsync(
+                viaje.Id,
+                new AplicarAccionAsistenteDto
+                {
+                    Tipo = "RefinarItinerario",
+                    NumeroDia = 1,
+                    Version = "v1",
+                    TipoRefinamiento = TipoRefinamientoAsistente.MasEconomico
+                },
+                viaje.CreadoPorUsuarioId));
+    }
+
+    [Fact]
+    public async Task AplicarAccionAsistenteAsync_RefinarSinTipo_LanzaReglaDeNegocio()
+    {
+        var viaje = CrearViajeConDias((BarrioCaba.Palermo, Inicio));
+        var lugares = new LugaresClientFalso();
+        var itinerario = CrearItinerario(viaje, 1);
+        itinerario.Version = "v1";
+        var repo = new ItinerarioRepositoryFalso
+        {
+            Itinerarios = new[] { itinerario }
+        };
+        var service = CrearService(viaje, lugares, repo);
+
+        await Assert.ThrowsAsync<ReglaDeNegocioException>(
+            () => service.AplicarAccionAsistenteAsync(
+                viaje.Id,
+                new AplicarAccionAsistenteDto
+                {
+                    Tipo = "RefinarItinerario",
+                    NumeroDia = 1,
+                    Version = "v1"
+                },
+                viaje.CreadoPorUsuarioId));
+    }
+
+    [Fact]
+    public async Task PrevisualizarRefinamientoAsync_Miembro_DevuelveCambiosSinMutar()
+    {
+        var viaje = CrearViajeConDias((BarrioCaba.Palermo, Inicio));
+        var actual = CrearLugarConCategoria("cafe_especialidad");
+        var barato = new LugarCandidatoDto
+        {
+            Id = Guid.NewGuid(),
+            Nombre = "Café barato",
+            Barrio = BarrioCaba.Palermo,
+            Latitud = -34.58m,
+            Longitud = -58.42m,
+            NivelPrecio = NivelPresupuesto.Economico,
+            DuracionSugeridaMinutos = 60,
+            Categorias = new[] { "cafe_especialidad" }
+        };
+        var lugares = new LugaresClientFalso();
+        lugares.EstablecerLugares(BarrioCaba.Palermo, actual, barato);
+        var itinerario = CrearItinerario(viaje, 1, actual.Id);
+        itinerario.Version = "v1";
+        var repo = new ItinerarioRepositoryFalso
+        {
+            Itinerarios = new[] { itinerario }
+        };
+        var service = CrearService(viaje, lugares, repo);
+
+        var propuesta = await service.PrevisualizarRefinamientoAsync(
+            viaje.Id,
+            TipoRefinamientoAsistente.MasEconomico,
+            1,
+            viaje.CreadoPorUsuarioId);
+
+        Assert.Equal(TipoRefinamientoAsistente.MasEconomico, propuesta.Tipo);
+        Assert.Equal((short)1, propuesta.NumeroDia);
+        Assert.Equal("v1", propuesta.Version);
+        var cambio = Assert.Single(propuesta.Cambios);
+        Assert.Equal(actual.Id, cambio.LugarActualId);
+        Assert.Equal(barato.Id, cambio.LugarNuevoId);
+
+        Assert.Equal(actual.Id, itinerario.Paradas.Single().LugarId);
+        Assert.Empty(repo.ItinerariosModificados);
+    }
+
+    [Fact]
+    public async Task PrevisualizarRefinamientoAsync_NoMiembro_LanzaNotFound()
+    {
+        var viaje = CrearViajeConDias((BarrioCaba.Palermo, Inicio));
+        var lugares = new LugaresClientFalso();
+        var repo = new ItinerarioRepositoryFalso
+        {
+            Itinerarios = new[] { CrearItinerario(viaje, 1) }
+        };
+        var service = CrearService(viaje, lugares, repo);
+
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => service.PrevisualizarRefinamientoAsync(
+                viaje.Id,
+                TipoRefinamientoAsistente.MasEconomico,
+                1,
+                Guid.NewGuid()));
+    }
+
+    [Fact]
     public async Task SugerirTurnosLibresAsync_UsaElBarrioDeCadaDia()
     {
         var viaje = CrearViajeConDias(

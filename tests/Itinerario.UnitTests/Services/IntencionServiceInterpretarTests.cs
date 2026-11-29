@@ -272,6 +272,39 @@ public class IntencionServiceInterpretarTests
     }
 
     [Fact]
+    public void Interpretar_RefinamientoEconomico()
+    {
+        var intencion = _service.Interpretar(
+            "Hacelo más económico",
+            Array.Empty<ParadaResolubleDto>());
+
+        Assert.Equal(TipoAccionAsistente.Refinar, intencion.Accion);
+        Assert.Equal(TipoRefinamientoAsistente.MasEconomico, intencion.TipoRefinamiento);
+    }
+
+    [Fact]
+    public void Interpretar_RefinamientoCercania()
+    {
+        var intencion = _service.Interpretar(
+            "Que quede más cerca",
+            Array.Empty<ParadaResolubleDto>());
+
+        Assert.Equal(TipoAccionAsistente.Refinar, intencion.Accion);
+        Assert.Equal(TipoRefinamientoAsistente.MasCerca, intencion.TipoRefinamiento);
+    }
+
+    [Fact]
+    public void Interpretar_ConsultaCerca_NoEsRefinamiento()
+    {
+        var intencion = _service.Interpretar(
+            "Recomendame algo cerca",
+            Array.Empty<ParadaResolubleDto>());
+
+        Assert.Equal(TipoAccionAsistente.Recomendar, intencion.Accion);
+        Assert.Null(intencion.TipoRefinamiento);
+    }
+
+    [Fact]
     public void Interpretar_MensajeVacio_DevuelveValoresSeguros()
     {
         var intencion = _service.Interpretar("   ");

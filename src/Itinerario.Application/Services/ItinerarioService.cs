@@ -562,6 +562,18 @@ public class ItinerarioService : IItinerarioService
         var (viaje, itinerarios) = await PrepararModificacionAsync(
             viajeId, numeroDia, usuarioIdSolicitante, cancellationToken);
 
+        await RefinarCoreAsync(viaje, itinerarios, tipo, cancellationToken);
+        await _itinerarioRepository.GuardarCambiosAsync(cancellationToken);
+
+        return itinerarios.Select(MapearRespuesta).ToList();
+    }
+
+    private async Task RefinarCoreAsync(
+        Viaje viaje,
+        IReadOnlyCollection<ItinerarioEntity> itinerarios,
+        TipoRefinamiento tipo,
+        CancellationToken cancellationToken)
+    {
         var diasPorNumero = ObtenerDias(viaje).ToDictionary(d => d.NumeroDia);
         var lugaresPorDia = new Dictionary<
             (BarrioCaba Barrio, string Categorias),
@@ -607,10 +619,6 @@ public class ItinerarioService : IItinerarioService
                 _itinerarioRepository.MarcarModificado(itinerario);
             }
         }
-
-        await _itinerarioRepository.GuardarCambiosAsync(cancellationToken);
-
-        return itinerarios.Select(MapearRespuesta).ToList();
     }
 
     public async Task<IReadOnlyCollection<ItinerarioResponseDto>> RefinarPorTextoAsync(
@@ -623,6 +631,59 @@ public class ItinerarioService : IItinerarioService
         var tipo = await _interpretacionService.InterpretarRefinamientoAsync(texto, cancellationToken);
 
         return await RefinarAsync(viajeId, tipo, numeroDia, usuarioIdSolicitante, cancellationToken);
+    }
+
+    public async Task<RefinamientoPropuestaDto> PrevisualizarRefinamientoAsync(
+        Guid viajeId,
+        TipoRefinamientoAsistente tipo,
+        short? numeroDia,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken = default)
+    {
+        var (viaje, itinerarios) = await PrepararConsultaAsync(
+            viajeId,
+            numeroDia,
+            usuarioIdSolicitante,
+            cancellationToken);
+
+        var itinerario = numeroDia.HasValue
+            ? itinerarios.Single(i => i.NumeroDia == numeroDia.Value)
+            : itinerarios.OrderBy(i => i.NumeroDia).First();
+
+        var diasPorNumero = ObtenerDias(viaje).ToDictionary(dia => dia.NumeroDia);
+        var dia = ObtenerDiaConfig(viaje, diasPorNumero, itinerario.NumeroDia);
+        var categorias = ObtenerCategoriasDia(viaje, dia);
+        var lugaresDia = await BuscarLugaresAsync(
+            dia.Barrio,
+            categorias,
+            cancellationToken);
+        var lugaresActuales = ConstruirLugaresActuales(
+            new[] { itinerario },
+            lugaresDia);
+
+        var puntosPartida = diasPorNumero.Values
+            .Where(d => d.LugarPartidaId.HasValue)
+            .Select(d => d.LugarPartidaId!.Value)
+            .ToHashSet();
+
+        var disponibles = ConstruirDisponibles(itinerarios, lugaresDia, viaje)
+            .Where(lugar => !puntosPartida.Contains(lugar.Id))
+            .ToList();
+
+        var cambios = _refiner.Proponer(
+            tipo.ATipoRefinamiento(),
+            itinerario,
+            lugaresActuales,
+            disponibles,
+            viaje);
+
+        return new RefinamientoPropuestaDto
+        {
+            Tipo = tipo,
+            NumeroDia = itinerario.NumeroDia,
+            Version = itinerario.Version ?? string.Empty,
+            Cambios = cambios
+        };
     }
 
     public async Task<IReadOnlyCollection<ItinerarioResponseDto>> SugerirTurnosLibresAsync(
@@ -717,9 +778,29 @@ public class ItinerarioService : IItinerarioService
                 await ReemplazarParadaAsistenteAsync(viaje, itinerario, dto, cancellationToken);
                 break;
 
+            case "refinaritinerario":
+                if (dto.TipoRefinamiento is null)
+                {
+                    throw new ReglaDeNegocioException(
+                        "Para refinar el itinerario, TipoRefinamiento es obligatorio.");
+                }
+
+                if (dto.LugarId.HasValue || dto.ParadaId.HasValue)
+                {
+                    throw new ReglaDeNegocioException(
+                        "RefinarItinerario no admite LugarId ni ParadaId.");
+                }
+
+                await RefinarCoreAsync(
+                    viaje,
+                    itinerarios,
+                    dto.TipoRefinamiento.Value.ATipoRefinamiento(),
+                    cancellationToken);
+                break;
+
             default:
                 throw new ReglaDeNegocioException(
-                    "El tipo de acción debe ser AgregarParada o ReemplazarParada.");
+                    "El tipo de acción debe ser AgregarParada, ReemplazarParada o RefinarItinerario.");
         }
 
         _itinerarioRepository.MarcarModificado(itinerario);
@@ -734,7 +815,7 @@ public class ItinerarioService : IItinerarioService
         AplicarAccionAsistenteDto dto,
         CancellationToken cancellationToken)
     {
-        var lugar = await ObtenerLugarAsync(dto.LugarId, cancellationToken);
+        var lugar = await ObtenerLugarAsync(dto.LugarId!.Value, cancellationToken);
         ValidarLugarNoDuplicado(viaje, itinerario, lugar.Id);
 
         var turno = ElegirTurnoParaAgregar(itinerario, viaje, lugar, dto.Turno);
@@ -789,7 +870,7 @@ public class ItinerarioService : IItinerarioService
                 "El lugar indicado ya está en esa parada.");
         }
 
-        var lugar = await ObtenerLugarAsync(dto.LugarId, cancellationToken);
+        var lugar = await ObtenerLugarAsync(dto.LugarId!.Value, cancellationToken);
         ValidarLugarNoDuplicado(viaje, itinerario, lugar.Id, parada.Id);
 
         var (_, anterior) = await ObtenerAnteriorAsync(
@@ -1015,6 +1096,39 @@ public class ItinerarioService : IItinerarioService
         AlcanceTemporal.MananaAlmuerzo => new[] { Turno.Manana, Turno.Mediodia },
         _ => new[] { Turno.Tarde }
     };
+
+    private async Task<(Viaje Viaje, IReadOnlyCollection<ItinerarioEntity> Itinerarios)> PrepararConsultaAsync(
+        Guid viajeId,
+        short? numeroDia,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken)
+    {
+        var viaje = await _viajeRepository.ObtenerPorIdAsync(viajeId, cancellationToken)
+            ?? throw new NotFoundException($"No se encontró el viaje con id {viajeId}.");
+
+        if (!viaje.EsMiembro(usuarioIdSolicitante))
+        {
+            throw new NotFoundException($"No se encontró el viaje con id {viajeId}.");
+        }
+
+        var itinerarios = await _itinerarioRepository.ObtenerPorViajeAsync(viajeId, cancellationToken);
+
+        if (itinerarios.Count == 0)
+        {
+            throw new NotFoundException($"El viaje {viajeId} no tiene un itinerario generado.");
+        }
+
+        if (numeroDia.HasValue && !itinerarios.Any(i => i.NumeroDia == numeroDia.Value))
+        {
+            throw new ReglaDeNegocioException($"El día {numeroDia.Value} no existe en el itinerario.");
+        }
+
+        var destino = numeroDia.HasValue
+            ? itinerarios.Where(i => i.NumeroDia == numeroDia.Value).ToList()
+            : itinerarios;
+
+        return (viaje, destino);
+    }
 
     private async Task<(Viaje Viaje, IReadOnlyCollection<ItinerarioEntity> Itinerarios)> PrepararModificacionAsync(
         Guid viajeId,

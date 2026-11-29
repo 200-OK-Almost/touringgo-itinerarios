@@ -99,6 +99,61 @@ public class AsistenteConcurrenciaPostgresTests
     }
 
     [PostgresFact]
+    public async Task DosAdministradores_RefinanMismoDia_UnoGanaYUnoRecibeConflicto()
+    {
+        var admin1 = Guid.NewGuid();
+        var admin2 = Guid.NewGuid();
+        var actual = TestData.CrearLugar("Caro", "cafe_especialidad");
+        actual.NivelPrecio = NivelPresupuesto.SinRestricciones;
+        var barato = TestData.CrearLugar("Barato", "cafe_especialidad");
+        barato.NivelPrecio = NivelPresupuesto.Economico;
+
+        var sembrado = await SembrarAsync(
+            admin1,
+            admin2,
+            lugarIdParadaDia1: actual.Id);
+        var lugares = new LugaresClientBarreraRefinamiento(actual, barato);
+
+        var (servicio1, contexto1) = await CrearServicioAsync(lugares);
+        await using var _ = contexto1;
+        var (servicio2, contexto2) = await CrearServicioAsync(lugares);
+        await using var __ = contexto2;
+
+        var accion = new AplicarAccionAsistenteDto
+        {
+            Tipo = "RefinarItinerario",
+            NumeroDia = 1,
+            Version = sembrado.VersionDia1,
+            TipoRefinamiento = TipoRefinamientoAsistente.MasEconomico
+        };
+
+        var tarea1 = servicio1.AplicarAccionAsistenteAsync(
+            sembrado.ViajeId,
+            accion,
+            admin1);
+
+        var tarea2 = servicio2.AplicarAccionAsistenteAsync(
+            sembrado.ViajeId,
+            accion,
+            admin2);
+
+        var resultados = await Task.WhenAll(
+            ProtegerAsync(tarea1),
+            ProtegerAsync(tarea2));
+
+        Assert.Single(resultados.Where(resultado => resultado.Exitoso));
+        var fallo = Assert.Single(resultados.Where(resultado => !resultado.Exitoso));
+        Assert.IsType<ConflictoDeConcurrenciaException>(fallo.Error);
+
+        await using var verificacion = await PostgresFixture.Instance.CreateContextAsync();
+        var itinerario = await verificacion.Itinerarios
+            .Include(i => i.Paradas)
+            .SingleAsync(i => i.ViajeId == sembrado.ViajeId && i.NumeroDia == 1);
+
+        Assert.Equal(barato.Id, itinerario.Paradas.Single().LugarId);
+    }
+
+    [PostgresFact]
     public async Task CambioEnDia1_NoInvalidaVersionDelDia2()
     {
         var admin1 = Guid.NewGuid();
@@ -162,7 +217,8 @@ public class AsistenteConcurrenciaPostgresTests
     private static async Task<ViajeSembrado> SembrarAsync(
         Guid admin1,
         Guid admin2,
-        bool dosDias = false)
+        bool dosDias = false,
+        Guid? lugarIdParadaDia1 = null)
     {
         await using var contexto = await PostgresFixture.Instance.CreateContextAsync();
 
@@ -174,6 +230,11 @@ public class AsistenteConcurrenciaPostgresTests
         var dia1 = TestData.CrearItinerario(viaje, numeroDia: 1);
         dia1.OrigenLatitud = -34.60m;
         dia1.OrigenLongitud = -58.38m;
+
+        if (lugarIdParadaDia1.HasValue)
+        {
+            TestData.CrearParada(dia1, lugarIdParadaDia1.Value, Turno.Manana);
+        }
 
         if (dosDias)
         {
@@ -227,6 +288,43 @@ public class AsistenteConcurrenciaPostgresTests
         string? VersionDia2);
 
     private sealed record ResultadoAccion(bool Exitoso, Exception? Error);
+
+    private sealed class LugaresClientBarreraRefinamiento : ILugaresClient
+    {
+        private readonly IReadOnlyCollection<LugarCandidatoDto> _lugares;
+        private readonly TaskCompletionSource _liberar = new(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _llegadas;
+
+        public LugaresClientBarreraRefinamiento(params LugarCandidatoDto[] lugares)
+        {
+            _lugares = lugares;
+        }
+
+        public async Task<IReadOnlyCollection<LugarCandidatoDto>> BuscarAsync(
+            BarrioCaba barrio,
+            IReadOnlyCollection<string> categoriaCodigos,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _llegadas) >= 2)
+            {
+                _liberar.TrySetResult();
+            }
+
+            await _liberar.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+            return _lugares;
+        }
+
+        public Task<IReadOnlyCollection<LugarCandidatoDto>> BuscarSemanticoAsync(
+            BusquedaSemanticaLugaresDto busqueda,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<LugarCandidatoDto?> ObtenerPorIdAsync(
+            Guid lugarId,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+    }
 
     private sealed class LugaresClientBarrera : ILugaresClient
     {

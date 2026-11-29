@@ -311,6 +311,14 @@ public class ViajeRecomendadoServiceTests
             CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        public Task<RefinamientoPropuestaDto> PrevisualizarRefinamientoAsync(
+            Guid viajeId,
+            TipoRefinamientoAsistente tipo,
+            short? numeroDia,
+            Guid usuarioIdSolicitante,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<IReadOnlyCollection<ItinerarioResponseDto>> SugerirTurnosLibresAsync(
             Guid viajeId,
             short? numeroDia,

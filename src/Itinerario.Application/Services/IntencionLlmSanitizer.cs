@@ -32,12 +32,22 @@ public static class IntencionLlmSanitizer
             return null;
         }
 
+        var tipoRefinamiento = ParseTipoRefinamiento(crudo.TipoRefinamiento);
+
+        if (accion == TipoAccionAsistente.Refinar && tipoRefinamiento is null)
+        {
+            return null;
+        }
+
         var bajoTecho = crudo.SoloBajoTecho == true;
         var aireLibre = !bajoTecho && crudo.SoloAlAireLibre == true;
 
         return new IntencionAsistenteDto
         {
             Accion = accion,
+            TipoRefinamiento = accion == TipoAccionAsistente.Refinar
+                ? tipoRefinamiento
+                : null,
             QuerySemantica = NormalizarQuery(crudo.QuerySemantica),
             Filtros = new FiltrosIntencionDto
             {
@@ -98,6 +108,11 @@ public static class IntencionLlmSanitizer
 
     private static Turno? ParseTurno(string? turno)
         => Enum.TryParse<Turno>(turno, ignoreCase: true, out var valor)
+            ? valor
+            : null;
+
+    private static TipoRefinamientoAsistente? ParseTipoRefinamiento(string? tipo)
+        => Enum.TryParse<TipoRefinamientoAsistente>(tipo, ignoreCase: true, out var valor)
             ? valor
             : null;
 

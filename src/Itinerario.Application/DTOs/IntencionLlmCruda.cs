@@ -3,6 +3,7 @@ namespace Itinerario.Application.DTOs;
 public class IntencionLlmCruda
 {
     public string? Accion { get; set; }
+    public string? TipoRefinamiento { get; set; }
     public string? QuerySemantica { get; set; }
     public string? ParadaObjetivoId { get; set; }
     public List<string>? Categorias { get; set; }

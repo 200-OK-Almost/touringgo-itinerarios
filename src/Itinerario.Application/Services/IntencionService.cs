@@ -45,6 +45,40 @@ public class IntencionService : IIntencionService
         "opciones", "ideas", "alternativas"
     };
 
+    private static readonly string[] FrasesRefinamientoEconomico =
+    {
+        "mas economico", "mas economica", "mas economicos", "mas economicas",
+        "mas barato", "mas barata", "mas baratos", "mas baratas",
+        "menos plata", "menos presupuesto",
+        "reducir gasto", "reducir el gasto", "reduci el gasto",
+        "que salga menos", "gastar menos", "gaste menos",
+        "bajar el costo", "bajemos el costo", "bajar los costos",
+        "baja el precio", "bajar el precio", "bajemos el precio",
+        "abarata", "abaratar", "abaratalo", "abaratala",
+        "abaratalos", "abaratalas"
+    };
+
+    private static readonly string[] FrasesRefinamientoCercania =
+    {
+        "mas cerca", "mas cercano", "mas cercana", "mas cercanos", "mas cercanas",
+        "menos caminata", "menos caminando",
+        "reducir caminata", "reducir la caminata", "reduci la caminata",
+        "acercar", "acerca las paradas", "acerca los lugares",
+        "acercalos", "acercalas", "todo cerca", "a pocas cuadras"
+    };
+
+    private static readonly string[] FrasesCueRefinamiento =
+    {
+        "hacelo", "hacerlo", "hacela", "hacerla", "hacelos", "hacerlos",
+        "que quede", "que queden", "que sea", "que sean",
+        "dejalo", "dejala", "dejalos", "dejalas",
+        "el dia", "el itinerario", "el recorrido", "la salida",
+        "todo el dia", "todo el recorrido", "las paradas", "los lugares",
+        "abarata", "abaratar", "abaratalo", "abaratala",
+        "acerca", "acercalos", "acercalas",
+        "baja", "bajemos", "reduci", "recorta"
+    };
+
     private static readonly Dictionary<string, string[]> AliasCategorias = new(StringComparer.Ordinal)
     {
         ["cafe_especialidad"] = new[] { "cafe", "cafes", "cafeteria", "cafeterias" },
@@ -52,7 +86,7 @@ public class IntencionService : IIntencionService
         ["parques_aire_libre"] = new[] { "parque", "parques", "plaza", "plazas", "aire", "libre" },
         ["librerias_diseno"] = new[] { "libreria", "librerias", "libro", "libros" },
         ["bares_vermu"] = new[] { "bar", "bares", "vermu", "vermut" },
-        ["gastronomia_clasica"] = new[] { "restaurante", "restaurantes", "comida", "gastronomia" },
+        ["gastronomia_clasica"] = new[] { "restaurante", "restaurantes", "comida", "gastronomia", "comer" },
         ["cocteleria_autor"] = new[] { "cocteleria", "coctelerias", "coctel", "cocteles", "trago", "tragos" }
     };
 
@@ -199,6 +233,11 @@ public class IntencionService : IIntencionService
             return true;
         }
 
+        if (DetectarTipoRefinamiento(normalizado).HasValue)
+        {
+            return true;
+        }
+
         if (DetectarBarrio(normalizado).HasValue)
         {
             return true;
@@ -229,6 +268,23 @@ public class IntencionService : IIntencionService
         return null;
     }
 
+    private static TipoRefinamientoAsistente? DetectarTipoRefinamiento(
+        string normalizado)
+    {
+        var esEconomico = ContieneAlguna(normalizado, FrasesRefinamientoEconomico);
+        var esCercania = ContieneAlguna(normalizado, FrasesRefinamientoCercania);
+
+        if ((!esEconomico && !esCercania)
+            || !ContieneAlguna(normalizado, FrasesCueRefinamiento))
+        {
+            return null;
+        }
+
+        return esEconomico
+            ? TipoRefinamientoAsistente.MasEconomico
+            : TipoRefinamientoAsistente.MasCerca;
+    }
+
     public TipoAccionAsistente DetectarAccion(string? mensaje)
     {
         var normalizado = Normalizar(mensaje);
@@ -241,6 +297,11 @@ public class IntencionService : IIntencionService
         if (ContieneAlguna(normalizado, FrasesReemplazo))
         {
             return TipoAccionAsistente.Reemplazar;
+        }
+
+        if (DetectarTipoRefinamiento(normalizado).HasValue)
+        {
+            return TipoAccionAsistente.Refinar;
         }
 
         if (EsConsulta(normalizado))
@@ -314,6 +375,9 @@ public class IntencionService : IIntencionService
         var intencion = new IntencionAsistenteDto
         {
             Accion = accion,
+            TipoRefinamiento = accion == TipoAccionAsistente.Refinar
+                ? DetectarTipoRefinamiento(normalizado)
+                : null,
             Barrio = DetectarBarrio(normalizado),
             Filtros = ExtraerFiltros(normalizado),
             RadioMetros = MencionaCercania(normalizado) ? radioMetrosDefault : null
