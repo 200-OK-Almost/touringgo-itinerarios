@@ -18,6 +18,7 @@ public class AsistenteService : IAsistenteService
     private readonly IIntencionService _intencionService;
     private readonly IIntencionLlmService _intencionLlmService;
     private readonly IMensajeLlmService _mensajeLlmService;
+    private readonly IItinerarioService _itinerarioService;
     private readonly IAsistenteTelemetry _telemetry;
     private readonly AsistenteOptions _options;
 
@@ -28,6 +29,7 @@ public class AsistenteService : IAsistenteService
         IIntencionService intencionService,
         IIntencionLlmService intencionLlmService,
         IMensajeLlmService mensajeLlmService,
+        IItinerarioService itinerarioService,
         IAsistenteTelemetry telemetry,
         IOptions<AsistenteOptions> options)
     {
@@ -37,6 +39,7 @@ public class AsistenteService : IAsistenteService
         _intencionService = intencionService;
         _intencionLlmService = intencionLlmService;
         _mensajeLlmService = mensajeLlmService;
+        _itinerarioService = itinerarioService;
         _telemetry = telemetry;
         _options = options.Value;
     }
@@ -150,6 +153,34 @@ public class AsistenteService : IAsistenteService
             _telemetry.RegistrarEtapa("total", total.Elapsed, viajeId);
 
             return aclaracion;
+        }
+
+        if (intencion.Accion == TipoAccionAsistente.Refinar
+            && intencion.TipoRefinamiento is { } tipoRefinamiento)
+        {
+            var propuesta = await _itinerarioService.PrevisualizarRefinamientoAsync(
+                viajeId,
+                tipoRefinamiento,
+                itinerario?.NumeroDia ?? request.NumeroDia,
+                usuarioIdSolicitante,
+                cancellationToken);
+
+            var respuestaRefinamiento = ConstruirRespuestaRefinamiento(
+                propuesta,
+                puedeAplicar);
+
+            actividad?.SetTag("asistente.resultado", "refinamiento");
+            actividad?.SetTag("asistente.recomendaciones", propuesta.Cambios.Count);
+
+            _telemetry.RegistrarResultado(
+                propuesta.Cambios.Count == 0
+                    ? "refinamiento_sin_cambios"
+                    : "refinamiento",
+                propuesta.Cambios.Count,
+                viajeId);
+            _telemetry.RegistrarEtapa("total", total.Elapsed, viajeId);
+
+            return respuestaRefinamiento;
         }
 
         var categoriasBusqueda = intencion.Filtros.CategoriaCodigos.Count > 0
@@ -430,6 +461,11 @@ public class AsistenteService : IAsistenteService
 
     private static bool EsIntencionDebil(IntencionAsistenteDto intencion)
     {
+        if (intencion.Accion == TipoAccionAsistente.Refinar)
+        {
+            return false;
+        }
+
         if (intencion.Aclaracion is not null)
         {
             return false;
@@ -753,6 +789,80 @@ public class AsistenteService : IAsistenteService
             Version = itinerario.Version
         };
     }
+
+    private static AsistenteResponseDto ConstruirRespuestaRefinamiento(
+        RefinamientoPropuestaDto propuesta,
+        bool puedeAplicar)
+    {
+        if (propuesta.Cambios.Count == 0)
+        {
+            return new AsistenteResponseDto
+            {
+                Mensaje = ConstruirMensajeRefinamientoSinCambios(propuesta.Tipo),
+                PuedeAplicar = puedeAplicar
+            };
+        }
+
+        return new AsistenteResponseDto
+        {
+            Mensaje = ConstruirMensajeRefinamiento(
+                propuesta.Tipo,
+                propuesta.Cambios.Count),
+            PuedeAplicar = puedeAplicar,
+            Accion = ConstruirAccionRefinamiento(propuesta, puedeAplicar),
+            Refinamiento = propuesta
+        };
+    }
+
+    private static AccionPropuestaDto? ConstruirAccionRefinamiento(
+        RefinamientoPropuestaDto propuesta,
+        bool puedeAplicar)
+    {
+        if (!puedeAplicar
+            || propuesta.Cambios.Count == 0
+            || string.IsNullOrWhiteSpace(propuesta.Version))
+        {
+            return null;
+        }
+
+        return new AccionPropuestaDto
+        {
+            Tipo = "RefinarItinerario",
+            NumeroDia = propuesta.NumeroDia,
+            LugarId = null,
+            ParadaId = null,
+            Turno = null,
+            TipoRefinamiento = propuesta.Tipo,
+            Version = propuesta.Version
+        };
+    }
+
+    private static string ConstruirMensajeRefinamiento(
+        TipoRefinamientoAsistente tipo,
+        int cambios)
+    {
+        var cantidad = cambios == 1 ? "1 parada" : $"{cambios} paradas";
+
+        return tipo switch
+        {
+            TipoRefinamientoAsistente.MasEconomico
+                => $"Puedo bajar el costo de {cantidad}.",
+            TipoRefinamientoAsistente.MasCerca
+                => $"Puedo acercar {cantidad} al recorrido.",
+            _ => $"Puedo ajustar {cantidad}."
+        };
+    }
+
+    private static string ConstruirMensajeRefinamientoSinCambios(
+        TipoRefinamientoAsistente tipo)
+        => tipo switch
+        {
+            TipoRefinamientoAsistente.MasEconomico
+                => "El itinerario ya está en la opción más económica que encontré.",
+            TipoRefinamientoAsistente.MasCerca
+                => "El itinerario ya está lo más cerca posible con los lugares disponibles.",
+            _ => "No encontré cambios para aplicar."
+        };
 
     private static string ConstruirMensajeSinSenal(string mensaje)
     {

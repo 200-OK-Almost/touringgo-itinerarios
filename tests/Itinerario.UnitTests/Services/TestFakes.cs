@@ -312,6 +312,97 @@ internal sealed class InterpretacionServiceFalso : IInterpretacionService
         => throw new NotSupportedException();
 }
 
+internal sealed class ItinerarioServiceFalso : IItinerarioService
+{
+    public RefinamientoPropuestaDto? Propuesta { get; set; }
+
+    public Guid? ViajeIdRecibido { get; private set; }
+
+    public TipoRefinamientoAsistente? TipoRecibido { get; private set; }
+
+    public short? NumeroDiaRecibido { get; private set; }
+
+    public Guid? UsuarioIdRecibido { get; private set; }
+
+    public Task<RefinamientoPropuestaDto> PrevisualizarRefinamientoAsync(
+        Guid viajeId,
+        TipoRefinamientoAsistente tipo,
+        short? numeroDia,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken = default)
+    {
+        ViajeIdRecibido = viajeId;
+        TipoRecibido = tipo;
+        NumeroDiaRecibido = numeroDia;
+        UsuarioIdRecibido = usuarioIdSolicitante;
+
+        return Task.FromResult(Propuesta ?? new RefinamientoPropuestaDto
+        {
+            Tipo = tipo,
+            NumeroDia = numeroDia ?? 1,
+            Version = "v1"
+        });
+    }
+
+    public Task<IReadOnlyCollection<ItinerarioResponseDto>> GenerarAsync(
+        Guid viajeId,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<IReadOnlyCollection<ItinerarioResponseDto>> CrearManualAsync(
+        Guid viajeId,
+        IReadOnlyCollection<Guid> lugarIds,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<IReadOnlyCollection<ItinerarioResponseDto>> ObtenerAsync(
+        Guid viajeId,
+        Guid usuarioId,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<IReadOnlyCollection<ItinerarioResponseDto>> EliminarParadaAsync(
+        Guid viajeId,
+        short numeroDia,
+        Guid paradaId,
+        string version,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<IReadOnlyCollection<ItinerarioResponseDto>> RefinarAsync(
+        Guid viajeId,
+        TipoRefinamiento tipo,
+        short? numeroDia,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<IReadOnlyCollection<ItinerarioResponseDto>> RefinarPorTextoAsync(
+        Guid viajeId,
+        string texto,
+        short? numeroDia,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<IReadOnlyCollection<ItinerarioResponseDto>> SugerirTurnosLibresAsync(
+        Guid viajeId,
+        short? numeroDia,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+
+    public Task<IReadOnlyCollection<ItinerarioResponseDto>> AplicarAccionAsistenteAsync(
+        Guid viajeId,
+        AplicarAccionAsistenteDto dto,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
+}
+
 internal static class TestData
 {
     public static Viaje CrearViaje(

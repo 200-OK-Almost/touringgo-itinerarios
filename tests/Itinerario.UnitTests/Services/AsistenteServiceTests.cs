@@ -1683,13 +1683,154 @@ public class AsistenteServiceTests
         Assert.Contains("Encontré", respuesta.Mensaje);
     }
 
+    [Fact]
+    public async Task ResponderAsync_Refinar_DevuelveAccionYPropuestaSinBuscarSemantico()
+    {
+        var admin = Guid.NewGuid();
+        var viaje = TestData.CrearViaje(admin);
+        var lugares = new LugaresClientFalso();
+        var propuesta = new RefinamientoPropuestaDto
+        {
+            Tipo = TipoRefinamientoAsistente.MasEconomico,
+            NumeroDia = 1,
+            Version = "v1",
+            Cambios = new[]
+            {
+                new CambioRefinamientoDto
+                {
+                    ParadaId = Guid.NewGuid(),
+                    LugarActualId = Guid.NewGuid(),
+                    LugarActualNombre = "Caro",
+                    LugarNuevoId = Guid.NewGuid(),
+                    LugarNuevoNombre = "Barato",
+                    NivelPrecioActual = 3,
+                    NivelPrecioNuevo = 1
+                }
+            }
+        };
+        var itinerarios = new ItinerarioServiceFalso { Propuesta = propuesta };
+        var telemetria = new TelemetriaFalsa();
+        var service = CrearServicio(
+            viaje,
+            lugares,
+            telemetria,
+            itinerarioService: itinerarios);
+
+        var respuesta = await service.ResponderAsync(
+            viaje.Id,
+            new AsistenteRequestDto
+            {
+                Mensaje = "Hacelo más económico",
+                NumeroDia = 1
+            },
+            admin);
+
+        Assert.NotNull(respuesta.Accion);
+        Assert.Equal("RefinarItinerario", respuesta.Accion!.Tipo);
+        Assert.Equal(
+            TipoRefinamientoAsistente.MasEconomico,
+            respuesta.Accion.TipoRefinamiento);
+        Assert.Null(respuesta.Accion.LugarId);
+        Assert.Null(respuesta.Accion.ParadaId);
+        Assert.Equal("v1", respuesta.Accion.Version);
+        Assert.NotNull(respuesta.Refinamiento);
+        Assert.Single(respuesta.Refinamiento!.Cambios);
+        Assert.Empty(respuesta.Recomendaciones);
+        Assert.Empty(lugares.Busquedas);
+        Assert.Equal(TipoRefinamientoAsistente.MasEconomico, itinerarios.TipoRecibido);
+        Assert.Equal((short?)1, itinerarios.NumeroDiaRecibido);
+        Assert.Contains("refinamiento", telemetria.Resultados);
+    }
+
+    [Fact]
+    public async Task ResponderAsync_RefinarSinCambios_NoProponeAccion()
+    {
+        var admin = Guid.NewGuid();
+        var viaje = TestData.CrearViaje(admin);
+        var itinerarios = new ItinerarioServiceFalso
+        {
+            Propuesta = new RefinamientoPropuestaDto
+            {
+                Tipo = TipoRefinamientoAsistente.MasEconomico,
+                NumeroDia = 1,
+                Version = "v1"
+            }
+        };
+        var service = CrearServicio(
+            viaje,
+            new LugaresClientFalso(),
+            new TelemetriaFalsa(),
+            itinerarioService: itinerarios);
+
+        var respuesta = await service.ResponderAsync(
+            viaje.Id,
+            new AsistenteRequestDto
+            {
+                Mensaje = "Hacelo más económico",
+                NumeroDia = 1
+            },
+            admin);
+
+        Assert.Null(respuesta.Accion);
+        Assert.Null(respuesta.Refinamiento);
+        Assert.Contains("más económica", respuesta.Mensaje);
+    }
+
+    [Fact]
+    public async Task ResponderAsync_RefinarNoAdmin_NoProponeAccion()
+    {
+        var admin = Guid.NewGuid();
+        var miembro = Guid.NewGuid();
+        var viaje = TestData.CrearViaje(admin, (miembro, RolMiembro.Miembro));
+        var itinerarios = new ItinerarioServiceFalso
+        {
+            Propuesta = new RefinamientoPropuestaDto
+            {
+                Tipo = TipoRefinamientoAsistente.MasCerca,
+                NumeroDia = 1,
+                Version = "v1",
+                Cambios = new[]
+                {
+                    new CambioRefinamientoDto
+                    {
+                        ParadaId = Guid.NewGuid(),
+                        LugarActualId = Guid.NewGuid(),
+                        LugarActualNombre = "Lejos",
+                        LugarNuevoId = Guid.NewGuid(),
+                        LugarNuevoNombre = "Cerca"
+                    }
+                }
+            }
+        };
+        var service = CrearServicio(
+            viaje,
+            new LugaresClientFalso(),
+            new TelemetriaFalsa(),
+            itinerarioService: itinerarios);
+
+        var respuesta = await service.ResponderAsync(
+            viaje.Id,
+            new AsistenteRequestDto
+            {
+                Mensaje = "Que quede más cerca",
+                NumeroDia = 1
+            },
+            miembro);
+
+        Assert.False(respuesta.PuedeAplicar);
+        Assert.Null(respuesta.Accion);
+        Assert.NotNull(respuesta.Refinamiento);
+        Assert.Equal(TipoRefinamientoAsistente.MasCerca, itinerarios.TipoRecibido);
+    }
+
     private static AsistenteService CrearServicio(
         Viaje viaje,
         LugaresClientFalso lugares,
         TelemetriaFalsa telemetria,
         AsistenteOptions? options = null,
         IntencionLlmServiceFalso? intencionLlm = null,
-        MensajeLlmServiceFalso? mensajeLlm = null)
+        MensajeLlmServiceFalso? mensajeLlm = null,
+        ItinerarioServiceFalso? itinerarioService = null)
         => new(
             new ViajeRepositoryFalso { Viaje = viaje },
             lugares,
@@ -1697,6 +1838,7 @@ public class AsistenteServiceTests
             new IntencionService(),
             intencionLlm ?? new IntencionLlmServiceFalso(),
             mensajeLlm ?? new MensajeLlmServiceFalso(),
+            itinerarioService ?? new ItinerarioServiceFalso(),
             telemetria,
             Options.Create(options ?? new AsistenteOptions
             {
