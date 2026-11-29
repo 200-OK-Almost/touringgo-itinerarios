@@ -11,6 +11,7 @@ El asistente tiene implementado el corte vertical completo sin streaming:
 - aclaraciones;
 - propuesta de acción;
 - aplicación de acciones con concurrencia por `xmin`;
+- refinamientos `Más económico` y `Más cerca` con previsualización y confirmación;
 - Ollama opcional para intención y generación de mensaje;
 - fallback total al flujo determinista;
 - rate limiting distribuido con Redis y fallback local;
@@ -142,6 +143,93 @@ Reglas:
 - el bump de `FechaActualizacion` y la mutación se guardan en el mismo `SaveChanges`;
 - el request acepta como máximo **32 KB**.
 
+## Refinamientos
+
+El asistente puede refinar todo el día seleccionado con dos tipos:
+
+| Tipo asistente | Tipo interno | Pedidos |
+|---|---|---|
+| `MasEconomico` | `MasEconomico` | “hacelo más económico”, “abaratá el recorrido”. |
+| `MasCerca` | `ReducirCaminata` | “que quede más cerca”, “acercá las paradas”. |
+
+Flujo:
+
+1. `/asistente` detecta `Accion = Refinar` y previsualiza los swaps sin mutar.
+2. Si hay cambios, devuelve `refinamiento` + `accion` con `tipo: "RefinarItinerario"` y `version`.
+3. `/asistente/aplicar` revalida `version` y ejecuta el refinamiento real.
+
+Consulta:
+
+```json
+{
+  "mensaje": "Hacelo más económico",
+  "numeroDia": 1
+}
+```
+
+Respuesta:
+
+```json
+{
+  "mensaje": "Puedo bajar el costo de 2 paradas.",
+  "puedeAplicar": true,
+  "recomendaciones": [],
+  "accion": {
+    "tipo": "RefinarItinerario",
+    "numeroDia": 1,
+    "lugarId": null,
+    "paradaId": null,
+    "turno": null,
+    "tipoRefinamiento": "MasEconomico",
+    "version": "xmin-opaco"
+  },
+  "refinamiento": {
+    "tipo": "MasEconomico",
+    "numeroDia": 1,
+    "version": "xmin-opaco",
+    "cambios": [
+      {
+        "paradaId": "uuid",
+        "lugarActualId": "uuid",
+        "lugarActualNombre": "Café Caro",
+        "lugarNuevoId": "uuid",
+        "lugarNuevoNombre": "Café Barato",
+        "nivelPrecioActual": 3,
+        "nivelPrecioNuevo": 1,
+        "distanciaActualMetros": 850,
+        "distanciaNuevaMetros": 700
+      }
+    ]
+  },
+  "aclaracion": null,
+  "advertencia": null
+}
+```
+
+Aplicar:
+
+```json
+{
+  "tipo": "RefinarItinerario",
+  "numeroDia": 1,
+  "lugarId": null,
+  "paradaId": null,
+  "turno": null,
+  "tipoRefinamiento": "MasEconomico",
+  "version": "xmin-opaco"
+}
+```
+
+Reglas:
+
+- solo administrador aplica; cualquier miembro puede previsualizar;
+- `RefinarItinerario` exige `tipoRefinamiento` y prohíbe `lugarId`, `paradaId` y `turno`;
+- si no hay candidatos mejores, `accion` y `refinamiento` quedan en `null` y se devuelve un mensaje;
+- `MasEconomico` solo reemplaza por lugares con `NivelPrecio` estrictamente menor;
+- `MasCerca` reemplaza por el candidato más cercano a la parada anterior u origen;
+- `version` vieja → `409`;
+- el refinamiento aplica al día completo, no a una parada puntual.
+
 ## Flujo de consulta
 
 1. Validar miembro y día.
@@ -170,13 +258,15 @@ La interpretación base vive en `IIntencionService`.
 | `Recomendar` | “¿Qué lugar me recomendás?”, “Sugerime opciones”. |
 | `Agregar` | “Agregá un café”, “Sumá un parque”. |
 | `Reemplazar` | “Reemplazá el museo”, “Cambiá la primera parada”. |
+| `Refinar` | “Hacelo más económico”, “Que quede más cerca”. |
 
 Prioridad:
 
 1. reemplazo;
-2. consulta o recomendación;
-3. agregar;
-4. recomendar por defecto.
+2. refinamiento;
+3. consulta o recomendación;
+4. agregar;
+5. recomendar por defecto.
 
 ### Normalización
 
@@ -296,9 +386,10 @@ Casos débiles:
 Contrato esperado:
 
 ```json
-{
-  "accion": "Recomendar|Agregar|Reemplazar",
-  "querySemantica": "aire libre",
+            {
+              "accion": "Recomendar|Agregar|Reemplazar|Refinar",
+              "tipoRefinamiento": "MasEconomico|MasCerca|null",
+              "querySemantica": "aire libre",
   "paradaObjetivoId": "uuid-o-null",
   "categorias": ["parques_aire_libre"],
   "soloAlAireLibre": true,
@@ -548,7 +639,7 @@ Todas las rutas que mutan paradas fuerzan el UPDATE del padre:
 `IAsistenteTelemetry` registra:
 
 - etapas: `retrieval`, `intent_llm`, `generation_llm`, `total`;
-- resultados finales: `ok`, `fallback`, `sin_resultados`, `aclaracion`;
+- resultados finales: `ok`, `fallback`, `sin_resultados`, `aclaracion`, `refinamiento`, `refinamiento_sin_cambios`;
 - resultados de LLM: `llm_ok`, `llm_error`, `llm_timeout`;
 - cantidad de recomendaciones;
 - detalle solo con `Asistente:VerboseLogging`.
@@ -586,9 +677,10 @@ Cobertura principal:
 - rate limiting distribuido y fallback local;
 - métricas y trazas;
 - concurrencia real con `xmin`;
+- refinamientos económicos y de cercanía (intención, propuesta, aplicación y concurrencia);
 - validaciones de payload.
 
-Estado local: **305 tests** con Postgres/Docker; **302 + 3 omitidos** sin Docker.
+Estado local: **412 tests** con Postgres/Docker; **406 + 6 omitidos** sin Docker.
 
 ## Limitaciones actuales
 
@@ -600,10 +692,12 @@ Estado local: **305 tests** con Postgres/Docker; **302 + 3 omitidos** sin Docker
 - El historial no se persiste.
 - Sin Redis, el rate limiting degrada a memoria local por instancia.
 - La instrumentación de métricas/trazas no incluye exporter; se conecta vía OpenTelemetry.
+- El refinamiento se aplica al día completo; no a una parada puntual.
+- `/asistente` solo previsualiza refinamientos; la mutación queda en `/asistente/aplicar`.
 
 ## Estado de la fase
 
-Fase 4 completa.
+Fase 5 completa.
 
 Incluye:
 
@@ -611,6 +705,7 @@ Incluye:
 - concurrencia con Postgres real;
 - métricas y trazas;
 - calibración de similitud;
+- refinamientos `MasEconomico` y `MasCerca` con previsualización y confirmación;
 - validaciones y límites de payload;
 - smoke y carga E2E;
 - documentación.
