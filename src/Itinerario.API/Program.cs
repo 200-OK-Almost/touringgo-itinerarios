@@ -55,6 +55,37 @@ builder.Services
         "Asistente:RateLimit:QueueLimit no puede ser negativo.")
     .ValidateOnStart();
 
+builder.Services
+    .AddOptions<LlmOptions>()
+    .Bind(builder.Configuration.GetSection(LlmOptions.SectionName))
+    .Validate(
+        o => o.Provider.Equals("Anthropic", StringComparison.OrdinalIgnoreCase)
+            || o.Provider.Equals("Ollama", StringComparison.OrdinalIgnoreCase),
+        "Llm:Provider debe ser Anthropic u Ollama.")
+    .Validate(
+        o => !o.Provider.Equals("Anthropic", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(o.Anthropic.ApiKey),
+        "Llm:Anthropic:ApiKey es obligatorio cuando el proveedor es Anthropic.")
+    .Validate(
+        o => !o.Provider.Equals("Anthropic", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(o.Anthropic.BaseUrl),
+        "Llm:Anthropic:BaseUrl es obligatorio cuando el proveedor es Anthropic.")
+    .Validate(
+        o => !o.Provider.Equals("Anthropic", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(o.Anthropic.Model),
+        "Llm:Anthropic:Model es obligatorio cuando el proveedor es Anthropic.")
+    .Validate(
+        o => !o.Provider.Equals("Anthropic", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(o.Anthropic.Version),
+        "Llm:Anthropic:Version es obligatorio cuando el proveedor es Anthropic.")
+    .Validate(
+        o => o.Anthropic.MaxTokens > 0,
+        "Llm:Anthropic:MaxTokens debe ser mayor que cero.")
+    .Validate(
+        o => o.Anthropic.Temperature is >= 0 and <= 1,
+        "Llm:Anthropic:Temperature debe estar entre 0 y 1.")
+    .ValidateOnStart();
+
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<ValidationFilter>();
