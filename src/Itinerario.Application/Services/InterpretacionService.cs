@@ -1,6 +1,7 @@
 using Itinerario.Application.Constants;
 using Itinerario.Application.DTOs;
 using Itinerario.Application.Interfaces;
+using Itinerario.Application.Llm;
 using Itinerario.Domain.Enums;
 using Itinerario.Domain.Exceptions;
 
@@ -33,7 +34,10 @@ public class InterpretacionService : IInterpretacionService
             Pedido del usuario: {{texto}}
             """;
 
-        var crudo = await _llmClient.ChatJsonAsync<InterpretacionCruda>(prompt, cancellationToken);
+        var crudo = await _llmClient.ChatJsonAsync<InterpretacionCruda>(
+            prompt,
+            cancellationToken,
+            LlmSchemas.Bosquejo);
 
         var categorias = NormalizarCategorias(crudo.CategoriaCodigos);
         if (categorias.Count < 2)
@@ -66,7 +70,10 @@ public class InterpretacionService : IInterpretacionService
             Pedido: {{texto}}
             """;
 
-        var crudo = await _llmClient.ChatJsonAsync<RefinamientoCrudo>(prompt, cancellationToken);
+        var crudo = await _llmClient.ChatJsonAsync<RefinamientoCrudo>(
+            prompt,
+            cancellationToken,
+            LlmSchemas.Refinamiento);
         return ParseEnum(crudo.Tipo, TipoRefinamiento.MasEconomico);
     }
 

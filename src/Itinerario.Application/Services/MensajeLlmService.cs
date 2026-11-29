@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Itinerario.Application.Configuration;
 using Itinerario.Application.DTOs;
 using Itinerario.Application.Interfaces;
+using Itinerario.Application.Llm;
 using Itinerario.Domain.Enums;
 using Itinerario.Domain.Exceptions;
 using Microsoft.Extensions.Options;
@@ -50,7 +51,8 @@ public class MensajeLlmService : IMensajeLlmService
         {
             var crudo = await _llmClient.ChatJsonAsync<MensajeLlmCrudo>(
                 ConstruirPrompt(contexto),
-                timeoutCts.Token);
+                timeoutCts.Token,
+                LlmSchemas.Mensaje);
 
             var mensaje = NormalizarMensaje(crudo.Mensaje);
 
