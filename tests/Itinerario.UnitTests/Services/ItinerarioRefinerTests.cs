@@ -255,6 +255,132 @@ public class ItinerarioRefinerTests
     }
 
     [Fact]
+    public void Proponer_MasEconomico_DevuelveCambioSinMutar()
+    {
+        var refiner = CrearRefiner();
+        var viaje = CrearViaje(presupuesto: NivelPresupuesto.SinRestricciones);
+        var itinerario = CrearItinerario(viaje);
+        var actualId = Guid.NewGuid();
+        var baratoId = Guid.NewGuid();
+        var parada = CrearParada(actualId, Turno.Manana);
+        itinerario.Paradas.Add(parada);
+
+        var lugaresActuales = LugaresPorId(
+            CrearLugar(id: actualId, precio: NivelPresupuesto.SinRestricciones));
+        var disponibles = new List<LugarCandidatoDto>
+        {
+            CrearLugar(id: baratoId, precio: NivelPresupuesto.Economico)
+        };
+
+        var cambios = refiner.Proponer(
+            TipoRefinamiento.MasEconomico,
+            itinerario,
+            lugaresActuales,
+            disponibles,
+            viaje);
+
+        var cambio = Assert.Single(cambios);
+        Assert.Equal(parada.Id, cambio.ParadaId);
+        Assert.Equal(actualId, cambio.LugarActualId);
+        Assert.Equal(baratoId, cambio.LugarNuevoId);
+        Assert.Equal((short)3, cambio.NivelPrecioActual);
+        Assert.Equal((short)1, cambio.NivelPrecioNuevo);
+
+        Assert.Equal(actualId, parada.LugarId);
+        Assert.Equal(OrigenParada.Ia, parada.OrigenParada);
+        Assert.Single(disponibles);
+        Assert.Equal(baratoId, disponibles[0].Id);
+    }
+
+    [Fact]
+    public void Proponer_ReducirCaminata_CalculaDistancias()
+    {
+        var refiner = CrearRefiner();
+        var viaje = CrearViaje();
+        var itinerario = CrearItinerario(viaje, latitudOrigen: 0m, longitudOrigen: 0m);
+        var actualId = Guid.NewGuid();
+        var cercanoId = Guid.NewGuid();
+        itinerario.Paradas.Add(CrearParada(actualId, Turno.Manana));
+
+        var lugaresActuales = LugaresPorId(
+            CrearLugar(id: actualId, latitud: 0.01m, longitud: 0m));
+        var disponibles = new List<LugarCandidatoDto>
+        {
+            CrearLugar(id: cercanoId, latitud: 0.005m, longitud: 0m)
+        };
+
+        var cambio = Assert.Single(refiner.Proponer(
+            TipoRefinamiento.ReducirCaminata,
+            itinerario,
+            lugaresActuales,
+            disponibles,
+            viaje));
+
+        Assert.Equal(1000, cambio.DistanciaActualMetros);
+        Assert.Equal(500, cambio.DistanciaNuevaMetros);
+    }
+
+    [Fact]
+    public void Proponer_SinMejora_DevuelveVacio()
+    {
+        var refiner = CrearRefiner();
+        var viaje = CrearViaje();
+        var itinerario = CrearItinerario(viaje);
+        var actualId = Guid.NewGuid();
+        itinerario.Paradas.Add(CrearParada(actualId, Turno.Manana));
+
+        var lugaresActuales = LugaresPorId(
+            CrearLugar(id: actualId, precio: NivelPresupuesto.Economico));
+        var disponibles = new List<LugarCandidatoDto>
+        {
+            CrearLugar(precio: NivelPresupuesto.Equilibrado)
+        };
+
+        var cambios = refiner.Proponer(
+            TipoRefinamiento.MasEconomico,
+            itinerario,
+            lugaresActuales,
+            disponibles,
+            viaje);
+
+        Assert.Empty(cambios);
+    }
+
+    [Fact]
+    public void Proponer_CoincideConRefinar()
+    {
+        var refiner = CrearRefiner();
+        var viaje = CrearViaje(presupuesto: NivelPresupuesto.SinRestricciones);
+        var itinerario = CrearItinerario(viaje);
+        var actualId = Guid.NewGuid();
+        var baratoId = Guid.NewGuid();
+        itinerario.Paradas.Add(CrearParada(actualId, Turno.Manana));
+
+        var lugaresActuales = LugaresPorId(
+            CrearLugar(id: actualId, precio: NivelPresupuesto.SinRestricciones));
+        var disponibles = new List<LugarCandidatoDto>
+        {
+            CrearLugar(id: baratoId, precio: NivelPresupuesto.Economico)
+        };
+
+        var cambio = Assert.Single(refiner.Proponer(
+            TipoRefinamiento.MasEconomico,
+            itinerario,
+            lugaresActuales,
+            disponibles.ToList(),
+            viaje));
+
+        refiner.Refinar(
+            TipoRefinamiento.MasEconomico,
+            itinerario,
+            lugaresActuales,
+            disponibles,
+            viaje);
+
+        Assert.Equal(cambio.LugarNuevoId, itinerario.Paradas.Single().LugarId);
+    }
+
+    [Fact]
     public void SugerirTurnosLibres_RespetaLaCategoriaDelTurno()
     {
         var refiner = CrearRefiner();

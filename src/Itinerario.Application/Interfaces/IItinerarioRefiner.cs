@@ -14,6 +14,13 @@ public interface IItinerarioRefiner
         ICollection<LugarCandidatoDto> candidatos,
         Viaje viaje);
 
+    IReadOnlyList<CambioRefinamientoDto> Proponer(
+        TipoRefinamiento tipo,
+        ItinerarioEntity itinerario,
+        IReadOnlyDictionary<Guid, LugarCandidatoDto> lugaresActuales,
+        IReadOnlyCollection<LugarCandidatoDto> candidatos,
+        Viaje viaje);
+
     IReadOnlyCollection<ParadaItinerario> SugerirTurnosLibres(
         ItinerarioEntity itinerario,
         ICollection<LugarCandidatoDto> candidatos,

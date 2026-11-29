@@ -22,11 +22,76 @@ public class ItinerarioRefiner : IItinerarioRefiner
         ICollection<LugarCandidatoDto> candidatos,
         Viaje viaje)
     {
-        var modificado = false;
+        var paradasPorId = itinerario.Paradas.ToDictionary(parada => parada.Id);
+        var propuestos = CalcularReemplazos(
+            tipo,
+            itinerario,
+            lugaresActuales,
+            candidatos,
+            viaje);
+
+        foreach (var propuesto in propuestos)
+        {
+            if (!paradasPorId.TryGetValue(propuesto.ParadaId, out var parada))
+            {
+                continue;
+            }
+
+            candidatos.Remove(propuesto.Nuevo);
+            candidatos.Add(propuesto.Actual);
+
+            AplicarReemplazo(parada, propuesto.Nuevo, propuesto.Referencia);
+        }
+
+        return propuestos.Count > 0;
+    }
+
+    public IReadOnlyList<CambioRefinamientoDto> Proponer(
+        TipoRefinamiento tipo,
+        ItinerarioEntity itinerario,
+        IReadOnlyDictionary<Guid, LugarCandidatoDto> lugaresActuales,
+        IReadOnlyCollection<LugarCandidatoDto> candidatos,
+        Viaje viaje)
+        => CalcularReemplazos(
+                tipo,
+                itinerario,
+                lugaresActuales,
+                candidatos,
+                viaje)
+            .Select(propuesto => new CambioRefinamientoDto
+            {
+                ParadaId = propuesto.ParadaId,
+                LugarActualId = propuesto.Actual.Id,
+                LugarActualNombre = propuesto.Actual.Nombre,
+                LugarNuevoId = propuesto.Nuevo.Id,
+                LugarNuevoNombre = propuesto.Nuevo.Nombre,
+                NivelPrecioActual = MapearNivelPrecio(propuesto.Actual.NivelPrecio),
+                NivelPrecioNuevo = MapearNivelPrecio(propuesto.Nuevo.NivelPrecio),
+                DistanciaActualMetros = propuesto.Referencia is null
+                    ? null
+                    : (int)Math.Round(
+                        Distancia(propuesto.Actual, propuesto.Referencia.Value)),
+                DistanciaNuevaMetros = propuesto.Referencia is null
+                    ? null
+                    : (int)Math.Round(
+                        Distancia(propuesto.Nuevo, propuesto.Referencia.Value))
+            })
+            .ToList();
+
+    private IReadOnlyList<ReemplazoPropuesto> CalcularReemplazos(
+        TipoRefinamiento tipo,
+        ItinerarioEntity itinerario,
+        IReadOnlyDictionary<Guid, LugarCandidatoDto> lugaresActuales,
+        IEnumerable<LugarCandidatoDto> candidatos,
+        Viaje viaje)
+    {
+        var propuestos = new List<ReemplazoPropuesto>();
         var paradas = itinerario.Paradas
             .OrderBy(p => p.Turno)
             .ThenBy(p => p.OrdenParada)
+            .Select(ClonarParada)
             .ToList();
+        var pool = candidatos.ToList();
 
         foreach (var parada in paradas)
         {
@@ -36,18 +101,18 @@ public class ItinerarioRefiner : IItinerarioRefiner
             }
 
             var referencia = ReferenciaPara(parada, paradas, itinerario, viaje, lugaresActuales);
-            var compatibles = candidatos
+            var compatibles = pool
                 .Where(candidato => ReglasTurno.EsCompatible(parada.Turno, candidato))
                 .ToList();
-            ICollection<LugarCandidatoDto> pool = compatibles.Count > 0
+            ICollection<LugarCandidatoDto> candidatosTurno = compatibles.Count > 0
                 ? compatibles
-                : candidatos;
+                : pool;
 
             var reemplazo = tipo switch
             {
-                TipoRefinamiento.MasEconomico => ElegirMasEconomico(actual, pool),
-                TipoRefinamiento.ReducirCaminata => ElegirMasCercano(actual, pool, referencia),
-                TipoRefinamiento.MasAireLibre => ElegirAireLibre(actual, pool, referencia),
+                TipoRefinamiento.MasEconomico => ElegirMasEconomico(actual, candidatosTurno),
+                TipoRefinamiento.ReducirCaminata => ElegirMasCercano(actual, candidatosTurno, referencia),
+                TipoRefinamiento.MasAireLibre => ElegirAireLibre(actual, candidatosTurno, referencia),
                 _ => null
             };
 
@@ -56,15 +121,44 @@ public class ItinerarioRefiner : IItinerarioRefiner
                 continue;
             }
 
-            candidatos.Remove(reemplazo);
-            candidatos.Add(actual);
+            propuestos.Add(new ReemplazoPropuesto(
+                parada.Id,
+                actual,
+                reemplazo,
+                referencia));
 
-            AplicarReemplazo(parada, reemplazo, referencia);
-            modificado = true;
+            pool.Remove(reemplazo);
+            pool.Add(actual);
+            parada.LugarId = reemplazo.Id;
         }
 
-        return modificado;
+        return propuestos;
     }
+
+    private static ParadaItinerario ClonarParada(ParadaItinerario parada) => new()
+    {
+        Id = parada.Id,
+        ItinerarioId = parada.ItinerarioId,
+        LugarId = parada.LugarId,
+        Turno = parada.Turno,
+        OrdenParada = parada.OrdenParada,
+        HoraInicio = parada.HoraInicio,
+        DuracionMinutos = parada.DuracionMinutos,
+        DistanciaMetrosDesdeAnterior = parada.DistanciaMetrosDesdeAnterior,
+        CuadrasDesdeAnterior = parada.CuadrasDesdeAnterior,
+        MinutosAPieDesdeAnterior = parada.MinutosAPieDesdeAnterior,
+        OrigenParada = parada.OrigenParada,
+        SugerenciaIa = parada.SugerenciaIa,
+        NotasPersonales = parada.NotasPersonales,
+        FechaCreacion = parada.FechaCreacion
+    };
+
+    private static short MapearNivelPrecio(NivelPresupuesto nivel) => nivel switch
+    {
+        NivelPresupuesto.Economico => 1,
+        NivelPresupuesto.Equilibrado => 2,
+        _ => 3
+    };
 
     public IReadOnlyCollection<ParadaItinerario> SugerirTurnosLibres(
         ItinerarioEntity itinerario,
@@ -258,4 +352,10 @@ public class ItinerarioRefiner : IItinerarioRefiner
         AlcanceTemporal.MananaAlmuerzo => new[] { Turno.Manana, Turno.Mediodia },
         _ => new[] { Turno.Tarde }
     };
+
+    private sealed record ReemplazoPropuesto(
+        Guid ParadaId,
+        LugarCandidatoDto Actual,
+        LugarCandidatoDto Nuevo,
+        (double lat, double lon)? Referencia);
 }

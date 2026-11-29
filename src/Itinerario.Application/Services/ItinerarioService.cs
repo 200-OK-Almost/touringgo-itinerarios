@@ -625,6 +625,59 @@ public class ItinerarioService : IItinerarioService
         return await RefinarAsync(viajeId, tipo, numeroDia, usuarioIdSolicitante, cancellationToken);
     }
 
+    public async Task<RefinamientoPropuestaDto> PrevisualizarRefinamientoAsync(
+        Guid viajeId,
+        TipoRefinamientoAsistente tipo,
+        short? numeroDia,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken = default)
+    {
+        var (viaje, itinerarios) = await PrepararConsultaAsync(
+            viajeId,
+            numeroDia,
+            usuarioIdSolicitante,
+            cancellationToken);
+
+        var itinerario = numeroDia.HasValue
+            ? itinerarios.Single(i => i.NumeroDia == numeroDia.Value)
+            : itinerarios.OrderBy(i => i.NumeroDia).First();
+
+        var diasPorNumero = ObtenerDias(viaje).ToDictionary(dia => dia.NumeroDia);
+        var dia = ObtenerDiaConfig(viaje, diasPorNumero, itinerario.NumeroDia);
+        var categorias = ObtenerCategoriasDia(viaje, dia);
+        var lugaresDia = await BuscarLugaresAsync(
+            dia.Barrio,
+            categorias,
+            cancellationToken);
+        var lugaresActuales = ConstruirLugaresActuales(
+            new[] { itinerario },
+            lugaresDia);
+
+        var puntosPartida = diasPorNumero.Values
+            .Where(d => d.LugarPartidaId.HasValue)
+            .Select(d => d.LugarPartidaId!.Value)
+            .ToHashSet();
+
+        var disponibles = ConstruirDisponibles(itinerarios, lugaresDia, viaje)
+            .Where(lugar => !puntosPartida.Contains(lugar.Id))
+            .ToList();
+
+        var cambios = _refiner.Proponer(
+            tipo.ATipoRefinamiento(),
+            itinerario,
+            lugaresActuales,
+            disponibles,
+            viaje);
+
+        return new RefinamientoPropuestaDto
+        {
+            Tipo = tipo,
+            NumeroDia = itinerario.NumeroDia,
+            Version = itinerario.Version ?? string.Empty,
+            Cambios = cambios
+        };
+    }
+
     public async Task<IReadOnlyCollection<ItinerarioResponseDto>> SugerirTurnosLibresAsync(
         Guid viajeId,
         short? numeroDia,
@@ -1015,6 +1068,39 @@ public class ItinerarioService : IItinerarioService
         AlcanceTemporal.MananaAlmuerzo => new[] { Turno.Manana, Turno.Mediodia },
         _ => new[] { Turno.Tarde }
     };
+
+    private async Task<(Viaje Viaje, IReadOnlyCollection<ItinerarioEntity> Itinerarios)> PrepararConsultaAsync(
+        Guid viajeId,
+        short? numeroDia,
+        Guid usuarioIdSolicitante,
+        CancellationToken cancellationToken)
+    {
+        var viaje = await _viajeRepository.ObtenerPorIdAsync(viajeId, cancellationToken)
+            ?? throw new NotFoundException($"No se encontró el viaje con id {viajeId}.");
+
+        if (!viaje.EsMiembro(usuarioIdSolicitante))
+        {
+            throw new NotFoundException($"No se encontró el viaje con id {viajeId}.");
+        }
+
+        var itinerarios = await _itinerarioRepository.ObtenerPorViajeAsync(viajeId, cancellationToken);
+
+        if (itinerarios.Count == 0)
+        {
+            throw new NotFoundException($"El viaje {viajeId} no tiene un itinerario generado.");
+        }
+
+        if (numeroDia.HasValue && !itinerarios.Any(i => i.NumeroDia == numeroDia.Value))
+        {
+            throw new ReglaDeNegocioException($"El día {numeroDia.Value} no existe en el itinerario.");
+        }
+
+        var destino = numeroDia.HasValue
+            ? itinerarios.Where(i => i.NumeroDia == numeroDia.Value).ToList()
+            : itinerarios;
+
+        return (viaje, destino);
+    }
 
     private async Task<(Viaje Viaje, IReadOnlyCollection<ItinerarioEntity> Itinerarios)> PrepararModificacionAsync(
         Guid viajeId,
