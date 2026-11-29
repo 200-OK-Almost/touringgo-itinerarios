@@ -76,16 +76,27 @@ public class AnthropicClientTests
     }
 
     [Fact]
-    public async Task ChatJsonAsync_Refusal_LanzaInvalidOperation()
+    public async Task ChatJsonAsync_Refusal_LanzaServicioExternoNoDisponible()
     {
         var handler = new CapturingHandler(_ => RespuestaOk(
             RespuestaTexto("no puedo", stopReason: "refusal")));
         var cliente = CrearCliente(handler);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<ServicioExternoNoDisponibleException>(
             () => cliente.ChatJsonAsync<IntencionLlmCruda>(
                 "prompt",
                 jsonSchema: LlmSchemas.Intencion));
+    }
+
+    [Fact]
+    public async Task ChatTextoAsync_RespuestaVacia_LanzaServicioExternoNoDisponible()
+    {
+        var handler = new CapturingHandler(_ => RespuestaOk(
+            RespuestaTexto("   ")));
+        var cliente = CrearCliente(handler);
+
+        await Assert.ThrowsAsync<ServicioExternoNoDisponibleException>(
+            () => cliente.ChatTextoAsync("prompt"));
     }
 
     [Theory]

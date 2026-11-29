@@ -5,6 +5,7 @@ using Itinerario.Application.DTOs;
 using Itinerario.Domain.Enums;
 using Itinerario.Domain.Exceptions;
 using Itinerario.Infrastructure.Clients;
+using Polly.Timeout;
 
 namespace Itinerario.UnitTests.Services;
 
@@ -242,6 +243,21 @@ public class LugaresClientTests
         Assert.NotNull(lugar);
         Assert.Equal("Café Lattente", lugar!.Nombre);
         Assert.Equal(new[] { "cafe_especialidad" }, lugar.Categorias);
+    }
+
+    [Fact]
+    public async Task BuscarSemanticoAsync_Timeout_LanzaServicioExternoNoDisponible()
+    {
+        var handler = new FakeHandler(_ => throw new TimeoutRejectedException("timeout"));
+        var client = new LugaresClient(
+            new HttpClient(handler) { BaseAddress = new Uri("http://test") });
+
+        await Assert.ThrowsAsync<ServicioExternoNoDisponibleException>(
+            () => client.BuscarSemanticoAsync(new BusquedaSemanticaLugaresDto
+            {
+                Query = "cafe",
+                Cantidad = 5
+            }));
     }
 
     private static HttpResponseMessage JsonResponse(string json)

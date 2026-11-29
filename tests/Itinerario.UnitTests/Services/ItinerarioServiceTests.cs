@@ -136,6 +136,28 @@ public class ItinerarioServiceTests
     }
 
     [Fact]
+    public async Task GenerarAsync_LlmFalla_GeneraItinerarioSinSugerencias()
+    {
+        var viaje = CrearViajeConDias((BarrioCaba.Palermo, Inicio));
+        var lugares = new LugaresClientFalso();
+        var repo = new ItinerarioRepositoryFalso();
+        var service = CrearService(
+            viaje,
+            lugares,
+            repo,
+            new OllamaClientFalso { FallarTexto = true });
+
+        var resultado = await service.GenerarAsync(
+            viaje.Id,
+            viaje.CreadoPorUsuarioId);
+
+        Assert.NotEmpty(resultado);
+        Assert.All(
+            resultado.SelectMany(itinerario => itinerario.Paradas),
+            parada => Assert.Null(parada.SugerenciaIa));
+    }
+
+    [Fact]
     public async Task RefinarAsync_ConsultaElBarrioDeCadaDia()
     {
         var viaje = CrearViajeConDias(
@@ -400,7 +422,8 @@ public class ItinerarioServiceTests
     private static ItinerarioService CrearService(
         Viaje viaje,
         LugaresClientFalso lugares,
-        ItinerarioRepositoryFalso itinerarios)
+        ItinerarioRepositoryFalso itinerarios,
+        OllamaClientFalso? llm = null)
     {
         var geo = new GeoFalso();
 
@@ -412,7 +435,7 @@ public class ItinerarioServiceTests
             new ItinerarioRefiner(geo),
             geo,
             new UsuariosClientFalso(),
-            new OllamaClientFalso(),
+            llm ?? new OllamaClientFalso(),
             new InterpretacionServiceFalso());
     }
 
@@ -714,6 +737,8 @@ public class ItinerarioServiceTests
 
     private sealed class OllamaClientFalso : ILlmClient
     {
+        public bool FallarTexto { get; set; }
+
         public Task<T> ChatJsonAsync<T>(
             string prompt,
             CancellationToken cancellationToken = default,
@@ -723,7 +748,9 @@ public class ItinerarioServiceTests
         public Task<string> ChatTextoAsync(
             string prompt,
             CancellationToken cancellationToken = default)
-            => Task.FromResult("Sugerencia de prueba");
+            => FallarTexto
+                ? throw new InvalidOperationException("Sin sugerencia.")
+                : Task.FromResult("Sugerencia de prueba");
     }
 
     private sealed class InterpretacionServiceFalso : IInterpretacionService

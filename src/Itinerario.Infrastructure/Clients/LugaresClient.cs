@@ -4,6 +4,7 @@ using Itinerario.Application.DTOs;
 using Itinerario.Application.Interfaces;
 using Itinerario.Domain.Enums;
 using Itinerario.Domain.Exceptions;
+using Polly.Timeout;
 
 namespace Itinerario.Infrastructure.Clients;
 
@@ -35,6 +36,10 @@ public class LugaresClient : ILugaresClient
         catch (HttpRequestException ex)
         {
             throw new ServicioExternoNoDisponibleException("No se pudo contactar con el catálogo de Lugares.", ex);
+        }
+        catch (TimeoutRejectedException ex)
+        {
+            throw new ServicioExternoNoDisponibleException("El catálogo de Lugares no respondió a tiempo.", ex);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -97,6 +102,10 @@ public class LugaresClient : ILugaresClient
         {
             throw new ServicioExternoNoDisponibleException("No se pudo contactar con el catálogo de Lugares.", ex);
         }
+        catch (TimeoutRejectedException ex)
+        {
+            throw new ServicioExternoNoDisponibleException("El catálogo de Lugares no respondió a tiempo.", ex);
+        }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new ServicioExternoNoDisponibleException("El catálogo de Lugares no respondió a tiempo.");
@@ -137,6 +146,10 @@ public class LugaresClient : ILugaresClient
         catch (HttpRequestException ex)
         {
             throw new ServicioExternoNoDisponibleException("No se pudo realizar la búsqueda semántica en Lugares.", ex);
+        }
+        catch (TimeoutRejectedException ex)
+        {
+            throw new ServicioExternoNoDisponibleException("El catálogo de Lugares no respondió a tiempo.", ex);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

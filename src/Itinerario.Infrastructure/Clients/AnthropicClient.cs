@@ -41,12 +41,12 @@ public class AnthropicClient : ILlmClient
         try
         {
             return JsonSerializer.Deserialize<T>(ExtraerJson(contenido), JsonOptions)
-                ?? throw new InvalidOperationException(
+                ?? throw new ServicioExternoNoDisponibleException(
                     "El proveedor LLM devolvió una respuesta JSON vacía.");
         }
         catch (JsonException ex)
         {
-            throw new InvalidOperationException(
+            throw new ServicioExternoNoDisponibleException(
                 "El proveedor LLM devolvió un JSON inválido.",
                 ex);
         }
@@ -109,7 +109,7 @@ public class AnthropicClient : ILlmClient
                     "refusal",
                     StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException(
+                throw new ServicioExternoNoDisponibleException(
                     "El proveedor LLM rechazó la solicitud.");
             }
 
@@ -124,7 +124,7 @@ public class AnthropicClient : ILlmClient
 
             if (string.IsNullOrWhiteSpace(texto))
             {
-                throw new InvalidOperationException(
+                throw new ServicioExternoNoDisponibleException(
                     "El proveedor LLM devolvió una respuesta vacía.");
             }
 

@@ -433,6 +433,12 @@ public class ItinerarioService : IItinerarioService
             catch (ServicioExternoNoDisponibleException)
             {
                 // sin sugerencia; no rompe la generación
+                break;
+            }
+            catch (InvalidOperationException)
+            {
+                // sin sugerencia; no rompe la generación
+                break;
             }
         }
     }
