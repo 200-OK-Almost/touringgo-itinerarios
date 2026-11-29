@@ -8,11 +8,11 @@ namespace Itinerario.Application.Services;
 
 public class InterpretacionService : IInterpretacionService
 {
-    private readonly IOllamaClient _ollamaClient;
+    private readonly ILlmClient _llmClient;
 
-    public InterpretacionService(IOllamaClient ollamaClient)
+    public InterpretacionService(ILlmClient llmClient)
     {
-        _ollamaClient = ollamaClient;
+        _llmClient = llmClient;
     }
 
     public async Task<BosquejoViajeDto> InterpretarAsync(string texto, CancellationToken cancellationToken = default)
@@ -33,7 +33,7 @@ public class InterpretacionService : IInterpretacionService
             Pedido del usuario: {{texto}}
             """;
 
-        var crudo = await _ollamaClient.ChatJsonAsync<InterpretacionCruda>(prompt, cancellationToken);
+        var crudo = await _llmClient.ChatJsonAsync<InterpretacionCruda>(prompt, cancellationToken);
 
         var categorias = NormalizarCategorias(crudo.CategoriaCodigos);
         if (categorias.Count < 2)
@@ -66,7 +66,7 @@ public class InterpretacionService : IInterpretacionService
             Pedido: {{texto}}
             """;
 
-        var crudo = await _ollamaClient.ChatJsonAsync<RefinamientoCrudo>(prompt, cancellationToken);
+        var crudo = await _llmClient.ChatJsonAsync<RefinamientoCrudo>(prompt, cancellationToken);
         return ParseEnum(crudo.Tipo, TipoRefinamiento.MasEconomico);
     }
 

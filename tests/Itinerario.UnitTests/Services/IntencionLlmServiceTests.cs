@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Itinerario.Application.Configuration;
 using Itinerario.Application.DTOs;
 using Itinerario.Application.Interfaces;
@@ -154,7 +155,7 @@ public class IntencionLlmServiceTests
     }
 
     private static IntencionLlmService CrearServicio(
-        IOllamaClient cliente,
+        ILlmClient cliente,
         AsistenteOptions options,
         TelemetriaFalsa? telemetria = null)
         => new(
@@ -194,7 +195,7 @@ public class IntencionLlmServiceTests
         }
     };
 
-    private sealed class OllamaClientFalso : IOllamaClient
+    private sealed class OllamaClientFalso : ILlmClient
     {
         private readonly Func<CancellationToken, Task>? _comportamiento;
 
@@ -212,7 +213,10 @@ public class IntencionLlmServiceTests
 
         public string? Prompt { get; private set; }
 
-        public async Task<T> ChatJsonAsync<T>(string prompt, CancellationToken cancellationToken = default)
+        public async Task<T> ChatJsonAsync<T>(
+            string prompt,
+            CancellationToken cancellationToken = default,
+            JsonNode? jsonSchema = null)
         {
             FueLlamado = true;
             Prompt = prompt;

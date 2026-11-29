@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Itinerario.Application.Interfaces;
 using Itinerario.Domain.Exceptions;
@@ -8,7 +9,7 @@ using Polly.Timeout;
 
 namespace Itinerario.Infrastructure.Clients;
 
-public class OllamaClient : IOllamaClient
+public class OllamaClient : ILlmClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -21,8 +22,13 @@ public class OllamaClient : IOllamaClient
         _model = configuration["Ollama:Model"] ?? "llama3.2";
     }
 
-    public async Task<T> ChatJsonAsync<T>(string prompt, CancellationToken cancellationToken = default)
+    public async Task<T> ChatJsonAsync<T>(
+        string prompt,
+        CancellationToken cancellationToken = default,
+        JsonNode? jsonSchema = null)
     {
+        _ = jsonSchema;
+
         var contenido = await CompletarAsync(prompt, jsonMode: true, cancellationToken);
 
         return JsonSerializer.Deserialize<T>(contenido, JsonOptions)

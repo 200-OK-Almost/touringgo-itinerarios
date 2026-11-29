@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using Itinerario.Application;
 using Itinerario.Application.DTOs;
 using Itinerario.Application.Interfaces;
@@ -248,11 +249,12 @@ internal sealed class UsuariosClientFalso : IUsuariosClient
     }
 }
 
-internal sealed class OllamaClientFalso : IOllamaClient
+internal sealed class OllamaClientFalso : ILlmClient
 {
     public Task<T> ChatJsonAsync<T>(
         string prompt,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        JsonNode? jsonSchema = null)
         => throw new NotSupportedException();
 
     public Task<string> ChatTextoAsync(

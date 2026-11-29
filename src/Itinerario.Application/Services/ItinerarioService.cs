@@ -16,7 +16,7 @@ public class ItinerarioService : IItinerarioService
     private readonly IItinerarioRefiner _refiner;
     private readonly IGeoCalculator _geo;
     private readonly IUsuariosClient _usuariosClient;
-    private readonly IOllamaClient _ollamaClient;
+    private readonly ILlmClient _llmClient;
     private readonly IInterpretacionService _interpretacionService;
 
     public ItinerarioService(
@@ -27,7 +27,7 @@ public class ItinerarioService : IItinerarioService
         IItinerarioRefiner refiner,
         IGeoCalculator geo,
         IUsuariosClient usuariosClient,
-        IOllamaClient ollamaClient,
+        ILlmClient llmClient,
         IInterpretacionService interpretacionService)
     {
         _viajeRepository = viajeRepository;
@@ -37,7 +37,7 @@ public class ItinerarioService : IItinerarioService
         _refiner = refiner;
         _geo = geo;
         _usuariosClient = usuariosClient;
-        _ollamaClient = ollamaClient;
+        _llmClient = llmClient;
         _interpretacionService = interpretacionService;
     }
 
@@ -423,7 +423,7 @@ public class ItinerarioService : IItinerarioService
 
             try
             {
-                var texto = await _ollamaClient.ChatTextoAsync(prompt, timeoutCts.Token);
+                var texto = await _llmClient.ChatTextoAsync(prompt, timeoutCts.Token);
                 parada.SugerenciaIa = Truncar(texto, 255);
             }
             catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)

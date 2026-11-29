@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Itinerario.Application.Interfaces;
 using Itinerario.Application.Services;
 using Itinerario.Domain.Enums;
@@ -56,7 +57,7 @@ public class InterpretacionServiceTests
         Assert.Equal(TipoRefinamiento.ReducirCaminata, tipo);
     }
 
-    private sealed class OllamaClientFalso : IOllamaClient
+    private sealed class OllamaClientFalso : ILlmClient
     {
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -67,7 +68,10 @@ public class InterpretacionServiceTests
             _json = json;
         }
 
-        public Task<T> ChatJsonAsync<T>(string prompt, CancellationToken cancellationToken = default)
+        public Task<T> ChatJsonAsync<T>(
+            string prompt,
+            CancellationToken cancellationToken = default,
+            JsonNode? jsonSchema = null)
             => Task.FromResult(JsonSerializer.Deserialize<T>(_json, JsonOptions)!);
 
         public Task<string> ChatTextoAsync(string prompt, CancellationToken cancellationToken = default)

@@ -11,16 +11,16 @@ namespace Itinerario.Application.Services;
 
 public class IntencionLlmService : IIntencionLlmService
 {
-    private readonly IOllamaClient _ollamaClient;
+    private readonly ILlmClient _llmClient;
     private readonly IAsistenteTelemetry _telemetry;
     private readonly AsistenteOptions _options;
 
     public IntencionLlmService(
-        IOllamaClient ollamaClient,
+        ILlmClient llmClient,
         IAsistenteTelemetry telemetry,
         IOptions<AsistenteOptions> options)
     {
-        _ollamaClient = ollamaClient;
+        _llmClient = llmClient;
         _telemetry = telemetry;
         _options = options.Value;
     }
@@ -45,7 +45,7 @@ public class IntencionLlmService : IIntencionLlmService
 
         try
         {
-            var resultado = await _ollamaClient.ChatJsonAsync<IntencionLlmCruda>(
+            var resultado = await _llmClient.ChatJsonAsync<IntencionLlmCruda>(
                 ConstruirPrompt(contexto),
                 timeoutCts.Token);
 

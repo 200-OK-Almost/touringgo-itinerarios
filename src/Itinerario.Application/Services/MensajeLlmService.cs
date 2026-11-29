@@ -14,16 +14,16 @@ public class MensajeLlmService : IMensajeLlmService
 {
     private const int MaxMensajeGeneradoCaracteres = 500;
 
-    private readonly IOllamaClient _ollamaClient;
+    private readonly ILlmClient _llmClient;
     private readonly IAsistenteTelemetry _telemetry;
     private readonly AsistenteOptions _options;
 
     public MensajeLlmService(
-        IOllamaClient ollamaClient,
+        ILlmClient llmClient,
         IAsistenteTelemetry telemetry,
         IOptions<AsistenteOptions> options)
     {
-        _ollamaClient = ollamaClient;
+        _llmClient = llmClient;
         _telemetry = telemetry;
         _options = options.Value;
     }
@@ -48,7 +48,7 @@ public class MensajeLlmService : IMensajeLlmService
 
         try
         {
-            var crudo = await _ollamaClient.ChatJsonAsync<MensajeLlmCrudo>(
+            var crudo = await _llmClient.ChatJsonAsync<MensajeLlmCrudo>(
                 ConstruirPrompt(contexto),
                 timeoutCts.Token);
 
