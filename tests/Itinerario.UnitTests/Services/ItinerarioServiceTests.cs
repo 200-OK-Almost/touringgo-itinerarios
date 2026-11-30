@@ -111,6 +111,37 @@ public class ItinerarioServiceTests
     }
 
     [Fact]
+    public async Task GenerarAsync_DiaSinCoordenadasPropias_NoHeredaElOrigenDelViaje()
+    {
+        var viaje = CrearViajeConDias(
+            (BarrioCaba.Palermo, Inicio),
+            (BarrioCaba.Recoleta, Inicio.AddDays(1)));
+
+        var primerDia = viaje.Dias.Single(dia => dia.NumeroDia == 1);
+        primerDia.TipoPuntoPartida = TipoPuntoPartida.HospedajePropio;
+        primerDia.LugarPartidaId = Guid.NewGuid();
+        primerDia.LatitudPartida = -34.58m;
+        primerDia.LongitudPartida = -58.42m;
+
+        var segundoDia = viaje.Dias.Single(dia => dia.NumeroDia == 2);
+        segundoDia.TipoPuntoPartida = TipoPuntoPartida.NodoUrbano;
+        segundoDia.LatitudPartida = null;
+        segundoDia.LongitudPartida = null;
+
+        var lugares = new LugaresClientFalso();
+        var service = CrearService(
+            viaje,
+            lugares,
+            new ItinerarioRepositoryFalso(),
+            metrosEntreLugares: 1500);
+
+        var resultado = await service.GenerarAsync(viaje.Id, viaje.CreadoPorUsuarioId);
+
+        var dia2 = resultado.Single(itinerario => itinerario.NumeroDia == 2);
+        Assert.NotEmpty(dia2.Paradas);
+    }
+
+    [Fact]
     public async Task GenerarAsync_SinDias_UsaElBarrioDelViaje()
     {
         var viaje = CrearViajeConDias(
@@ -423,9 +454,10 @@ public class ItinerarioServiceTests
         Viaje viaje,
         LugaresClientFalso lugares,
         ItinerarioRepositoryFalso itinerarios,
-        OllamaClientFalso? llm = null)
+        OllamaClientFalso? llm = null,
+        double metrosEntreLugares = 0)
     {
-        var geo = new GeoFalso();
+        var geo = new GeoFalso(metrosEntreLugares);
 
         return new ItinerarioService(
             new ViajeRepositoryFalso(viaje),
@@ -768,12 +800,19 @@ public class ItinerarioServiceTests
 
     private sealed class GeoFalso : IGeoCalculator
     {
+        private readonly double _metros;
+
+        public GeoFalso(double metros = 0)
+        {
+            _metros = metros;
+        }
+
         public double DistanciaMetros(
             double latitud1,
             double longitud1,
             double latitud2,
             double longitud2)
-            => 0;
+            => _metros;
 
         public int Cuadras(double metros)
             => (int)Math.Round(metros / 100d, MidpointRounding.AwayFromZero);

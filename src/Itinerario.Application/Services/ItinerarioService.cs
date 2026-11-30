@@ -72,8 +72,10 @@ public class ItinerarioService : IItinerarioService
             var nombres = new Dictionary<Guid, string>();
             var usados = new HashSet<Guid>();
             var itinerarios = new List<ItinerarioEntity>();
+            var dias = ObtenerDias(viaje);
+            var usarOrigenDelViaje = viaje.Dias.Count == 0;
 
-            foreach (var dia in ObtenerDias(viaje))
+            foreach (var dia in dias)
             {
                 var categoriaCodigos = ObtenerCategoriasDia(viaje, dia);
                 var candidatos = await BuscarCandidatosAsync(
@@ -97,7 +99,8 @@ public class ItinerarioService : IItinerarioService
                     viaje,
                     disponibles,
                     dia.LatitudPartida,
-                    dia.LongitudPartida).ToList();
+                    dia.LongitudPartida,
+                    usarOrigenDelViaje).ToList();
 
                 var itinerario = new ItinerarioEntity
                 {

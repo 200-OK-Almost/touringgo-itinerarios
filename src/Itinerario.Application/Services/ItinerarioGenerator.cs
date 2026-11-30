@@ -25,7 +25,8 @@ public class ItinerarioGenerator : IItinerarioGenerator
         Viaje viaje,
         IReadOnlyCollection<LugarCandidatoDto> lugares,
         decimal? latitudPartida = null,
-        decimal? longitudPartida = null)
+        decimal? longitudPartida = null,
+        bool usarOrigenDelViaje = true)
     {
         var turnos = TurnosSegunAlcance(viaje.AlcanceTemporal);
 
@@ -45,8 +46,10 @@ public class ItinerarioGenerator : IItinerarioGenerator
         var ordenPorTurno = new Dictionary<Turno, short>();
         var minutoPorTurno = new Dictionary<Turno, int>();
 
-        double? latAnterior = (double?)(latitudPartida ?? viaje.LatitudPartida);
-        double? lonAnterior = (double?)(longitudPartida ?? viaje.LongitudPartida);
+        double? latAnterior = (double?)(latitudPartida
+            ?? (usarOrigenDelViaje ? viaje.LatitudPartida : null));
+        double? lonAnterior = (double?)(longitudPartida
+            ?? (usarOrigenDelViaje ? viaje.LongitudPartida : null));
         Turno? turnoAnterior = null;
 
         foreach (var turnoAsignado in turnos)

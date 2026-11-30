@@ -113,6 +113,28 @@ public class ItinerarioGeneratorTests
     }
 
     [Fact]
+    public void Generar_SinOrigenDelDiaYUsarOrigenDelViajeFalse_NoUsaElOrigenDelViaje()
+    {
+        var viaje = CrearViaje(
+            limiteCuadras: 4,
+            latitudPartida: -34.58m,
+            longitudPartida: -58.42m);
+        var lugares = new[]
+        {
+            CrearLugar(),
+            CrearLugar()
+        };
+
+        var conOrigenDelViaje = CrearGenerator(metrosEntreLugares: 500)
+            .Generar(viaje, lugares, null, null, usarOrigenDelViaje: true);
+        var sinOrigenDelViaje = CrearGenerator(metrosEntreLugares: 500)
+            .Generar(viaje, lugares, null, null, usarOrigenDelViaje: false);
+
+        Assert.Empty(conOrigenDelViaje);
+        Assert.NotEmpty(sinOrigenDelViaje);
+    }
+
+    [Fact]
     public void Generar_ConLimiteDeCuadrasSuficiente_GeneraParadas()
     {
         var viaje = CrearViaje(

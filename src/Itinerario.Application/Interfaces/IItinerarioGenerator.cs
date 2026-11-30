@@ -9,5 +9,6 @@ public interface IItinerarioGenerator
         Viaje viaje,
         IReadOnlyCollection<LugarCandidatoDto> lugares,
         decimal? latitudPartida = null,
-        decimal? longitudPartida = null);
+        decimal? longitudPartida = null,
+        bool usarOrigenDelViaje = true);
 }
