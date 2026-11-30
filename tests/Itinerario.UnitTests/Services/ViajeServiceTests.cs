@@ -57,6 +57,78 @@ public class ViajeServiceTests
     }
 
     [Fact]
+    public async Task CrearAsync_DiaSinCategorias_UsaTopCategoriasPerfilUsuario()
+    {
+        var repo = new ViajeRepositoryFalso();
+        var usuariosClient = new UsuariosClientFalso
+        {
+            PerfilRespuesta = new PerfilViajeroDto
+            {
+                Categorias = new List<CategoriaAfinidadDto>
+                {
+                    new() { Codigo = "librerias_diseno", Afinidad = 90 },
+                    new() { Codigo = "museos_galerias", Afinidad = 80 },
+                    new() { Codigo = "cafe_especialidad", Afinidad = 70 },
+                    new() { Codigo = "parques_aire_libre", Afinidad = 60 },
+                    new() { Codigo = "bares_vermu", Afinidad = 10 }
+                }
+            }
+        };
+        var service = new ViajeService(repo, new LugaresClientFalso(), usuariosClient);
+        var dto = CrearDto(
+            CrearDia(1, Inicio, BarrioCaba.Palermo, TipoViaje.Solo));
+        dto.CategoriaCodigos = Array.Empty<string>();
+
+        var respuesta = await service.CrearAsync(dto, Guid.NewGuid());
+
+        var dia = respuesta.Dias!.Single();
+        Assert.Equal(
+            new[] { "librerias_diseno", "museos_galerias", "cafe_especialidad", "parques_aire_libre" },
+            dia.CategoriaCodigos);
+        Assert.Equal(dia.CategoriaCodigos, respuesta.CategoriaCodigos);
+    }
+
+    [Fact]
+    public async Task CrearAsync_DiaConCategoriasExplicitas_MantieneLasDelDiaAunConPerfil()
+    {
+        var repo = new ViajeRepositoryFalso();
+        var usuariosClient = new UsuariosClientFalso
+        {
+            PerfilRespuesta = new PerfilViajeroDto
+            {
+                Categorias = new List<CategoriaAfinidadDto>
+                {
+                    new() { Codigo = "librerias_diseno", Afinidad = 90 },
+                    new() { Codigo = "museos_galerias", Afinidad = 80 }
+                }
+            }
+        };
+        var service = new ViajeService(repo, new LugaresClientFalso(), usuariosClient);
+        var dto = CrearDto(
+            CrearDia(1, Inicio, BarrioCaba.Palermo, TipoViaje.Solo, "bares_vermu", "gastronomia_clasica"));
+
+        var respuesta = await service.CrearAsync(dto, Guid.NewGuid());
+
+        var dia = respuesta.Dias!.Single();
+        Assert.Equal(new[] { "bares_vermu", "gastronomia_clasica" }, dia.CategoriaCodigos);
+    }
+
+    [Fact]
+    public async Task CrearAsync_SinCategoriasYSinPerfil_UsaCategoriasPorDefecto()
+    {
+        var repo = new ViajeRepositoryFalso();
+        var service = new ViajeService(repo, new LugaresClientFalso(), new UsuariosClientFalso());
+        var dto = CrearDto(
+            CrearDia(1, Inicio, BarrioCaba.Palermo, TipoViaje.Solo));
+        dto.CategoriaCodigos = Array.Empty<string>();
+
+        var respuesta = await service.CrearAsync(dto, Guid.NewGuid());
+
+        var dia = respuesta.Dias!.Single();
+        Assert.Equal(new[] { "cafe_especialidad", "parques_aire_libre" }, dia.CategoriaCodigos);
+    }
+
+    [Fact]
     public async Task ActualizarAsync_SincronizaPreferenciasPorDia()
     {
         var viaje = CrearViajeExistente();

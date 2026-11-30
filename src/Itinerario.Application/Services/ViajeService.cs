@@ -31,6 +31,8 @@ public class ViajeService : IViajeService
     public async Task<ViajeResponseDto> CrearAsync(ViajeCreateDto dto, Guid creadoPorUsuarioId, CancellationToken cancellationToken = default)
     {
         await CompletarCoordenadasHospedajeSiAplicaAsync(dto, cancellationToken);
+        var perfil = await ObtenerPerfilSeguroAsync(cancellationToken);
+        var categoriasViaje = PreferenciasUsuarioResolver.ResolverCategorias(dto.CategoriaCodigos, perfil);
 
         for (var intento = 0; intento < MaxIntentosCodigo; intento++)
         {
@@ -41,10 +43,10 @@ public class ViajeService : IViajeService
                 MapearDatos(dto),
                 creadoPorUsuarioId,
                 codigoInvitacion,
-                dto.CategoriaCodigos,
+                categoriasViaje,
                 MapearParametrosFamilia(dto.ParametrosFamilia));
 
-            AgregarDias(viaje, dto);
+            AgregarDias(viaje, dto, perfil, categoriasViaje);
 
             try
             {
@@ -111,13 +113,18 @@ public class ViajeService : IViajeService
         }
 
         await CompletarCoordenadasHospedajeSiAplicaAsync(dto, cancellationToken);
+        var perfil = await ObtenerPerfilSeguroAsync(cancellationToken);
+        var categoriasViaje = PreferenciasUsuarioResolver.ResolverCategorias(
+            dto.CategoriaCodigos,
+            perfil,
+            viaje.Etiquetas.Select(e => e.CategoriaCodigo).ToList());
 
         viaje.ActualizarDatos(MapearDatos(dto));
         viaje.CambiarEstado(dto.Estado);
 
         _repository.Actualizar(viaje);
-        _repository.SincronizarEtiquetas(viaje, dto.CategoriaCodigos);
-        SincronizarDias(viaje, dto);
+        _repository.SincronizarEtiquetas(viaje, categoriasViaje);
+        SincronizarDias(viaje, dto, perfil, categoriasViaje);
         _repository.EstablecerParametrosFamilia(viaje, MapearParametrosFamilia(dto.ParametrosFamilia));
         await _repository.GuardarCambiosAsync(cancellationToken);
 
@@ -296,10 +303,14 @@ public class ViajeService : IViajeService
     private static bool EsTipoHospedaje(TipoPuntoPartida tipo)
         => tipo is TipoPuntoPartida.HospedajePropio or TipoPuntoPartida.HospedajeSugerido;
 
-    private static void AgregarDias(Viaje viaje, ViajeCreateDto dto)
+    private static void AgregarDias(
+        Viaje viaje,
+        ViajeCreateDto dto,
+        PerfilViajeroDto? perfil,
+        IReadOnlyCollection<string> categoriasViaje)
     {
         var dias = dto.Dias is { Count: > 0 }
-            ? MapearDias(viaje, dto.Dias)
+            ? MapearDias(viaje, dto.Dias, perfil, categoriasViaje)
             : ConstruirDiasPorDefecto(
                 viaje.Id,
                 dto.FechaInicio,
@@ -312,7 +323,7 @@ public class ViajeService : IViajeService
                 dto.LatitudPartida,
                 dto.LongitudPartida,
                 dto.TipoViaje,
-                dto.CategoriaCodigos);
+                categoriasViaje);
 
         foreach (var dia in dias)
         {
@@ -320,11 +331,15 @@ public class ViajeService : IViajeService
         }
     }
 
-    private void SincronizarDias(Viaje viaje, ViajeUpdateDto dto)
+    private void SincronizarDias(
+        Viaje viaje,
+        ViajeUpdateDto dto,
+        PerfilViajeroDto? perfil,
+        IReadOnlyCollection<string> categoriasViaje)
     {
         if (dto.Dias is not null)
         {
-            _repository.SincronizarDias(viaje, MapearDias(viaje, dto.Dias));
+            _repository.SincronizarDias(viaje, MapearDias(viaje, dto.Dias, perfil, categoriasViaje));
             return;
         }
 
@@ -344,24 +359,31 @@ public class ViajeService : IViajeService
                     viaje.LatitudPartida,
                     viaje.LongitudPartida,
                     viaje.TipoViaje,
-                    viaje.Etiquetas.Select(e => e.CategoriaCodigo).ToList()));
+                    categoriasViaje));
         }
     }
 
     private static IReadOnlyCollection<ViajeDia> MapearDias(
         Viaje viaje,
-        IReadOnlyCollection<ViajeDiaCreateDto> dias)
+        IReadOnlyCollection<ViajeDiaCreateDto> dias,
+        PerfilViajeroDto? perfil,
+        IReadOnlyCollection<string> categoriasFallback)
         => dias
             .OrderBy(d => d.NumeroDia)
-            .Select(d => MapearDia(viaje, d))
+            .Select(d => MapearDia(viaje, d, perfil, categoriasFallback))
             .ToList();
 
-    private static ViajeDia MapearDia(Viaje viaje, ViajeDiaCreateDto dto)
+    private static ViajeDia MapearDia(
+        Viaje viaje,
+        ViajeDiaCreateDto dto,
+        PerfilViajeroDto? perfil,
+        IReadOnlyCollection<string> categoriasFallback)
     {
         var id = Guid.NewGuid();
-        var categorias = dto.CategoriaCodigos is { Count: > 0 }
-            ? dto.CategoriaCodigos
-            : viaje.Etiquetas.Select(e => e.CategoriaCodigo).ToList();
+        var categorias = PreferenciasUsuarioResolver.ResolverCategorias(
+            dto.CategoriaCodigos,
+            perfil,
+            categoriasFallback);
 
         return new ViajeDia
         {
@@ -579,4 +601,20 @@ public class ViajeService : IViajeService
         SugerenciaIa = parada.SugerenciaIa,
         NotasPersonales = parada.NotasPersonales
     };
+
+    private async Task<PerfilViajeroDto?> ObtenerPerfilSeguroAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _usuariosClient.ObtenerPerfilAsync(cancellationToken);
+        }
+        catch (ServicioExternoNoDisponibleException)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
 }

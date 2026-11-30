@@ -239,9 +239,11 @@ internal sealed class GeoFalso : IGeoCalculator
 
 internal sealed class UsuariosClientFalso : IUsuariosClient
 {
+    public PerfilViajeroDto? PerfilRespuesta { get; set; } = new();
+
     public Task<PerfilViajeroDto> ObtenerPerfilAsync(
         CancellationToken cancellationToken = default)
-        => Task.FromResult(new PerfilViajeroDto());
+        => Task.FromResult(PerfilRespuesta ?? new PerfilViajeroDto());
 
     public Task<List<UsuarioResumenDto>> ObtenerResumenesAsync(IEnumerable<Guid> usuariosIds, CancellationToken cancellationToken = default)
     {

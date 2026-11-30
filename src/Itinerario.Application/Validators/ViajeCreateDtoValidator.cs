@@ -73,11 +73,11 @@ public class ViajeCreateDtoValidator : AbstractValidator<ViajeCreateDto>
             .WithMessage(CalculadoraDuracion.MensajeRangoInvalido);
 
         RuleFor(v => v.CategoriaCodigos)
-            .Must(c => c is { Count: >= 2 and <= 4 })
+            .Must(c => c is null || c.Count == 0 || c.Count is >= 2 and <= 4)
             .WithMessage("Debe elegir entre 2 y 4 etiquetas.");
 
         RuleFor(v => v.CategoriaCodigos)
-            .Must(c => c.All(x => !string.IsNullOrWhiteSpace(x)))
+            .Must(c => c is null || c.All(x => !string.IsNullOrWhiteSpace(x)))
             .WithMessage("Los códigos de categoría no pueden estar vacíos.");
 
         RuleFor(v => v.FechaInicio)

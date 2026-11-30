@@ -38,6 +38,31 @@ public class ViajeCreateDtoValidatorTests
     }
 
     [Fact]
+    public void CategoriasVaciasONulas_EsValido()
+    {
+        var dto = CrearDto(Inicio, Inicio.AddDays(1));
+        dto.CategoriaCodigos = Array.Empty<string>();
+
+        var resultado = _validator.Validate(dto);
+
+        Assert.True(resultado.IsValid, Mensajes(resultado));
+    }
+
+    [Fact]
+    public void MasDeCuatroCategorias_EsInvalido()
+    {
+        var dto = CrearDto(Inicio, Inicio.AddDays(1));
+        dto.CategoriaCodigos = new[] { "cat1", "cat2", "cat3", "cat4", "cat5" };
+
+        var resultado = _validator.Validate(dto);
+
+        Assert.False(resultado.IsValid);
+        Assert.Contains(
+            resultado.Errors,
+            error => error.ErrorMessage.Contains("2 y 4"));
+    }
+
+    [Fact]
     public void FechaFinAnteriorAlInicio_EsInvalida()
     {
         var dto = CrearDto(Inicio, Inicio.AddDays(-1));
